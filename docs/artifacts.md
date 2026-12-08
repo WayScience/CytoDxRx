@@ -4,7 +4,8 @@ A **technical artifact** is a technical effect on well profiles that is not biol
 This page names the technical artifacts CytoDxRx is built around.
 Each technical artifact is added only when it has a detector, a fit and a validation.
 Nothing is implemented yet.
-The literature behind the names is listed under [References](#references).
+The literature behind the names is in the `references` of [CITATION.cff](https://github.com/WayScience/CytoDxRx/blob/main/CITATION.cff), where each `scope` says what the paper supports.
+Tilt, control-column offset, parity, quadrant and local spatial have no published reference there and are CytoDxRx's own names.
 
 ## Position effects
 
@@ -44,17 +45,3 @@ Replicate agreement is then partly agreement in position.
 Some technical artifacts share a basis, for example a row effect inside a tilt.
 Overlapping technical artifacts are fitted in a fixed order or jointly, and a nested model comparison decides whether the extra technical artifact is needed.
 The order and the units are fixed by the package, not chosen per run.
-
-## References
-
-Plate position effects are long known in screening, mostly from plate-based assays that read out one value per well.
-These papers back the following names:
-
-- **edge**: Lundholt et al., "A simple technique for reducing edge effect in cell-based assays", *J Biomol Screen* 8(5):566-570 (2003), [doi:10.1177/1087057103256465](https://doi.org/10.1177/1087057103256465).
-- **row or column effect**: Brideau et al., "Improved statistical methods for hit selection in high-throughput screening", *J Biomol Screen* 8(6):634-647 (2003), [doi:10.1177/1087057103258285](https://doi.org/10.1177/1087057103258285), which introduced the B-score, a median-polish correction of row and column effects.
-  Malo et al., "Statistical practice in high-throughput screening data analysis", *Nat Biotechnol* 24(2):167-175 (2006), [doi:10.1038/nbt1186](https://doi.org/10.1038/nbt1186), which models a row and a column offset for each plate.
-- **position effects in general**: Makarenkov et al., "An efficient method for the detection and elimination of systematic error in high-throughput screening", *Bioinformatics* 23(13):1648-1657 (2007), [doi:10.1093/bioinformatics/btm145](https://doi.org/10.1093/bioinformatics/btm145).
-
-No reference is given for the other names: tilt, control-column offset, parity, quadrant, local spatial, and the cell-count covariate effect.
-They name patterns seen in image-based profiles and are CytoDxRx's own.
-Each one is added only after a detector shows it in data.

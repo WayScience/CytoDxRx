@@ -9,3 +9,167 @@ authors:
     orcid: "https://orcid.org/0000-0002-0503-9348"
 license: BSD-3-Clause
 repository-code: "https://github.com/WayScience/CytoDxRx"
+references:
+  - type: article
+    scope: "edge"
+    title: "A simple technique for reducing edge effect in cell-based assays"
+    authors:
+      - family-names: "Lundholt"
+        given-names: "Betina Kerstin"
+      - family-names: "Scudder"
+        given-names: "Kurt M."
+      - family-names: "Pagliaro"
+        given-names: "Len"
+    journal: "Journal of Biomolecular Screening"
+    volume: 8
+    issue: 5
+    start: 566
+    end: 570
+    year: 2003
+    doi: "10.1177/1087057103256465"
+  - type: article
+    scope: "row or column effect: the B-score, a median-polish correction"
+    title: "Improved statistical methods for hit selection in high-throughput screening"
+    authors:
+      - family-names: "Brideau"
+        given-names: "Christine"
+      - family-names: "Gunter"
+        given-names: "Bert"
+      - family-names: "Pikounis"
+        given-names: "Bill"
+      - family-names: "Liaw"
+        given-names: "Andy"
+    journal: "Journal of Biomolecular Screening"
+    volume: 8
+    issue: 6
+    start: 634
+    end: 647
+    year: 2003
+    doi: "10.1177/1087057103258285"
+  - type: article
+    scope: "row or column effect: a row and a column offset for each plate"
+    title: "Statistical practice in high-throughput screening data analysis"
+    authors:
+      - family-names: "Malo"
+        given-names: "Nathalie"
+      - family-names: "Hanley"
+        given-names: "James A."
+      - family-names: "Cerquozzi"
+        given-names: "Sonia"
+      - family-names: "Pelletier"
+        given-names: "Jerry"
+      - family-names: "Nadon"
+        given-names: "Robert"
+    journal: "Nature Biotechnology"
+    volume: 24
+    issue: 2
+    start: 167
+    end: 175
+    year: 2006
+    doi: "10.1038/nbt1186"
+  - type: article
+    scope: "position effects in general"
+    title: "An efficient method for the detection and elimination of systematic error in high-throughput screening"
+    authors:
+      - family-names: "Makarenkov"
+        given-names: "Vladimir"
+      - family-names: "Zentilli"
+        given-names: "Pablo"
+      - family-names: "Kevorkov"
+        given-names: "Dmytro"
+      - family-names: "Gagarin"
+        given-names: "Andrei"
+      - family-names: "Malo"
+        given-names: "Nathalie"
+      - family-names: "Nadon"
+        given-names: "Robert"
+    journal: "Bioinformatics"
+    volume: 23
+    issue: 13
+    start: 1648
+    end: 1657
+    year: 2007
+    doi: "10.1093/bioinformatics/btm145"
+  - type: article
+    scope: "cell-count covariate effect: cell count confounds Cell Painting benchmarks; recommends excluding features strongly correlated with it"
+    title: "Counting cells can accurately predict small-molecule bioactivity benchmarks"
+    authors:
+      - family-names: "Seal"
+        given-names: "Srijit"
+      - family-names: "Dee"
+        given-names: "William"
+      - family-names: "Shah"
+        given-names: "Adit"
+      - family-names: "Cerisier"
+        given-names: "Natacha"
+      - family-names: "Zhang"
+        given-names: "Andrew"
+      - family-names: "Miglietta"
+        given-names: "Esteban"
+      - family-names: "Titterton"
+        given-names: "Katherine"
+      - family-names: "Cabrera"
+        given-names: "Ángel Alexander"
+      - family-names: "Boiko"
+        given-names: "Daniil"
+      - family-names: "Beatson"
+        given-names: "Alex"
+      - family-names: "Slabaugh"
+        given-names: "Gregory"
+      - family-names: "Taboureau"
+        given-names: "Olivier"
+      - family-names: "Carreras Puigvert"
+        given-names: "Jordi"
+      - family-names: "Singh"
+        given-names: "Shantanu"
+      - family-names: "Spjuth"
+        given-names: "Ola"
+      - family-names: "Bender"
+        given-names: "Andreas"
+      - family-names: "Carpenter"
+        given-names: "Anne E."
+    journal: "Nature Communications"
+    volume: 17
+    issue: 1
+    start: 2436
+    year: 2026
+    doi: "10.1038/s41467-026-68725-5"
+  - type: article
+    scope: "cell-count covariate effect: regresses cell area, not cell count, out of the other features on each plate"
+    title: "Image-based cell profiling enhancement via data cleaning methods"
+    authors:
+      - family-names: "Rezvani"
+        given-names: "Arghavan"
+      - family-names: "Bigverdi"
+        given-names: "Mahtab"
+      - family-names: "Rohban"
+        given-names: "Mohammad Hossein"
+    journal: "PLOS ONE"
+    volume: 17
+    issue: 5
+    start: "e0267280"
+    year: 2022
+    doi: "10.1371/journal.pone.0267280"
+  - type: article
+    scope: "cell-count covariate effect: population context, including local cell density, shapes a cell's phenotype"
+    title: "Population context determines cell-to-cell variability in endocytosis and virus infection"
+    authors:
+      - family-names: "Snijder"
+        given-names: "Berend"
+      - family-names: "Sacher"
+        given-names: "Raphael"
+      - family-names: "Rämö"
+        given-names: "Pauli"
+      - family-names: "Damm"
+        given-names: "Eva-Maria"
+      - family-names: "Liberali"
+        given-names: "Prisca"
+      - family-names: "Pelkmans"
+        given-names: "Lucas"
+    journal: "Nature"
+    volume: 461
+    issue: 7263
+    start: 520
+    end: 523
+    year: 2009
+    doi: "10.1038/nature08282"
