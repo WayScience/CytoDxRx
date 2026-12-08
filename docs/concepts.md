@@ -7,7 +7,7 @@ The other pages define each piece; the [glossary](glossary.md) lists the terms.
 
 ## How the pieces relate
 
-- A **platemap** says what is in each well, and a **layout** groups the plates that share an arrangement.
+- A **platemap** says what is in each well, and a **plate layout** groups the plates that share an arrangement.
   `inspect` turns the platemaps into the **design table**, in which every well has one role: compound, control or empty ([inputs](inputs.md)).
 - The design table decides the **identifiability grade** of each **technical artifact**: by design, under an assumption, or not identifiable ([technical artifacts](artifacts.md)).
 - `discover` tests for each technical artifact on the well-level profiles and fits a correction for the ones it finds.
