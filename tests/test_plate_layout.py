@@ -11,19 +11,17 @@ from cytodxrx.design import (
     PlatemapColumns,
     build_experiment_design,
 )
-from cytodxrx.plate_layout import (
-    PLATE_COUNT,
-    PLATE_LAYOUT,
-    PLATE_LAYOUT_COUNT,
-    WELL_COUNT,
-    WELL_POSITION_COUNT,
-    count_compound_replicates,
-    find_plate_layouts,
-)
+from cytodxrx.plate_layout import count_compound_replicates, find_plate_layouts
 
 BARCODE_COLUMNS = BarcodeColumns("plate", "map")
 PLATEMAP_COLUMNS = PlatemapColumns("well", "compound", solvent="solvent")
 PLATE_SHAPE = (1, 3)
+COUNT_COLUMNS = [
+    "Metadata_Well_Count",
+    "Metadata_Plate_Count",
+    "Metadata_Plate_Layout_Count",
+    "Metadata_Well_Position_Count",
+]
 
 
 def _one_row_platemap(
@@ -54,7 +52,9 @@ def _experiment_design(
 def _layout_number_by_plate(design: pd.DataFrame) -> dict[str, int]:
     """Return the plate layout number of each plate, by plate name."""
     plate_layouts = find_plate_layouts(design)
-    return dict(zip(plate_layouts[PLATE], plate_layouts[PLATE_LAYOUT], strict=True))
+    return dict(
+        zip(plate_layouts[PLATE], plate_layouts["Metadata_Plate_Layout"], strict=True)
+    )
 
 
 def test_plate_layouts_follow_the_contents_and_not_the_platemap_name() -> None:
@@ -99,10 +99,10 @@ def test_replicates_are_counted_for_each_compound() -> None:
     expected = pd.DataFrame(
         {
             COMPOUND: ["fixed", "moved", "twice"],
-            WELL_COUNT: [2, 3, 2],
-            PLATE_COUNT: [2, 3, 1],
-            PLATE_LAYOUT_COUNT: [1, 2, 1],
-            WELL_POSITION_COUNT: [1, 2, 2],
+            "Metadata_Well_Count": [2, 3, 2],
+            "Metadata_Plate_Count": [2, 3, 1],
+            "Metadata_Plate_Layout_Count": [1, 2, 1],
+            "Metadata_Well_Position_Count": [1, 2, 2],
         }
     )
     pd.testing.assert_frame_equal(
@@ -116,12 +116,22 @@ def test_controls_are_not_compounds() -> None:
     )
     replicate_counts = count_compound_replicates(design)
     assert replicate_counts.empty
-    assert list(replicate_counts.columns) == [
-        COMPOUND,
-        WELL_COUNT,
-        PLATE_COUNT,
-        PLATE_LAYOUT_COUNT,
-        WELL_POSITION_COUNT,
+    assert list(replicate_counts.columns) == [COMPOUND, *COUNT_COLUMNS]
+
+
+def test_the_returned_columns_can_be_named() -> None:
+    design = _experiment_design({"P1": "m"}, {"m": _one_row_platemap(["x"])})
+    plate_layouts = find_plate_layouts(design, plate_layout_column="layout")
+    assert list(plate_layouts.columns) == [PLATE, "layout"]
+    replicate_counts = count_compound_replicates(
+        design,
+        well_count_column="wells",
+        plate_count_column="plates",
+        plate_layout_count_column="layouts",
+        well_position_count_column="positions",
+    )
+    assert replicate_counts.to_dict("records") == [
+        {COMPOUND: "x", "wells": 1, "plates": 1, "layouts": 1, "positions": 1}
     ]
 
 
@@ -140,7 +150,7 @@ def test_plates_share_a_plate_layout_exactly_when_their_wells_match(
             for index, compounds in enumerate(compounds_by_plate)
         },
     )
-    layout_numbers = find_plate_layouts(design)[PLATE_LAYOUT].tolist()
+    layout_numbers = find_plate_layouts(design)["Metadata_Plate_Layout"].tolist()
     plates = list(zip(compounds_by_plate, layout_numbers, strict=True))
     for first_compounds, first_layout in plates:
         for second_compounds, second_layout in plates:

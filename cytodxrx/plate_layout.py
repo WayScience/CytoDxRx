@@ -14,14 +14,11 @@ import pandas as pd
 
 from cytodxrx.design import COMPOUND, PLATE, ROLE, WELL, Role
 
-PLATE_LAYOUT = "Metadata_Plate_Layout"
-WELL_COUNT = "Metadata_Well_Count"
-PLATE_COUNT = "Metadata_Plate_Count"
-PLATE_LAYOUT_COUNT = "Metadata_Plate_Layout_Count"
-WELL_POSITION_COUNT = "Metadata_Well_Position_Count"
 
-
-def find_plate_layouts(experiment_design: pd.DataFrame) -> pd.DataFrame:
+def find_plate_layouts(
+    experiment_design: pd.DataFrame,
+    plate_layout_column: str = "Metadata_Plate_Layout",
+) -> pd.DataFrame:
     """Assign a plate layout number to every plate.
 
     Two plates get the same number when each of their well positions holds the
@@ -35,6 +32,8 @@ def find_plate_layouts(experiment_design: pd.DataFrame) -> pd.DataFrame:
         `cytodxrx.design.build_experiment_design`.
         The columns used are ``Metadata_Plate``, ``Metadata_Well``,
         ``Metadata_Role`` and ``Metadata_Compound``.
+    plate_layout_column : str, optional
+        The name of the returned column of plate layout numbers.
 
     Returns
     -------
@@ -43,8 +42,8 @@ def find_plate_layouts(experiment_design: pd.DataFrame) -> pd.DataFrame:
         ``experiment_design``, with the columns:
 
         - ``Metadata_Plate``: the plate name.
-        - ``Metadata_Plate_Layout``: an integer. Layouts are numbered from 1 in
-          the order they first appear.
+        - ``plate_layout_column``: an integer. Layouts are numbered from 1 in the
+          order they first appear.
     """
     well_contents = experiment_design[[PLATE, WELL, ROLE, COMPOUND]].fillna(
         {COMPOUND: ""}
@@ -65,10 +64,16 @@ def find_plate_layouts(experiment_design: pd.DataFrame) -> pd.DataFrame:
             arrangement, next_layout_number
         )
         plate_layout_rows.append((plate_name, layout_number))
-    return pd.DataFrame(plate_layout_rows, columns=[PLATE, PLATE_LAYOUT])
+    return pd.DataFrame(plate_layout_rows, columns=[PLATE, plate_layout_column])
 
 
-def count_compound_replicates(experiment_design: pd.DataFrame) -> pd.DataFrame:
+def count_compound_replicates(
+    experiment_design: pd.DataFrame,
+    well_count_column: str = "Metadata_Well_Count",
+    plate_count_column: str = "Metadata_Plate_Count",
+    plate_layout_count_column: str = "Metadata_Plate_Layout_Count",
+    well_position_count_column: str = "Metadata_Well_Position_Count",
+) -> pd.DataFrame:
     """Count the wells, plates, plate layouts and well positions of each compound.
 
     Only wells with the compound role are counted; control and empty wells are
@@ -83,6 +88,14 @@ def count_compound_replicates(experiment_design: pd.DataFrame) -> pd.DataFrame:
         `cytodxrx.design.build_experiment_design`.
         The columns used are ``Metadata_Plate``, ``Metadata_Well``,
         ``Metadata_Role`` and ``Metadata_Compound``.
+    well_count_column : str, optional
+        The name of the returned column of well counts.
+    plate_count_column : str, optional
+        The name of the returned column of plate counts.
+    plate_layout_count_column : str, optional
+        The name of the returned column of plate layout counts.
+    well_position_count_column : str, optional
+        The name of the returned column of well position counts.
 
     Returns
     -------
@@ -90,32 +103,30 @@ def count_compound_replicates(experiment_design: pd.DataFrame) -> pd.DataFrame:
         One row per compound, sorted by compound, with the columns:
 
         - ``Metadata_Compound``: the compound identifier.
-        - ``Metadata_Well_Count``: wells that hold the compound, over all
-          plates.
-        - ``Metadata_Plate_Count``: plates that hold the compound.
-        - ``Metadata_Plate_Layout_Count``: plate layouts that hold the compound.
-        - ``Metadata_Well_Position_Count``: different well positions that hold
-          the compound. A value of 1 means every replicate is at the same
-          position.
+        - ``well_count_column``: wells that hold the compound, over all plates.
+        - ``plate_count_column``: plates that hold the compound.
+        - ``plate_layout_count_column``: plate layouts that hold the compound.
+        - ``well_position_count_column``: different well positions that hold the
+          compound. A value of 1 means every replicate is at the same position.
 
         The table has no rows if the design has no compound wells.
     """
-    layout_number_by_plate = find_plate_layouts(experiment_design).set_index(PLATE)[
-        PLATE_LAYOUT
-    ]
+    layout_number_by_plate = (
+        find_plate_layouts(experiment_design).set_index(PLATE).squeeze("columns")
+    )
     is_compound_well = experiment_design[ROLE] == Role.COMPOUND.value
     compound_wells = experiment_design[is_compound_well]
     compound_wells = compound_wells.assign(
-        **{PLATE_LAYOUT: compound_wells[PLATE].map(layout_number_by_plate)}
+        plate_layout=compound_wells[PLATE].map(layout_number_by_plate)
     )
     return (
         compound_wells.groupby(COMPOUND)
         .agg(
             **{
-                WELL_COUNT: (WELL, "size"),
-                PLATE_COUNT: (PLATE, "nunique"),
-                PLATE_LAYOUT_COUNT: (PLATE_LAYOUT, "nunique"),
-                WELL_POSITION_COUNT: (WELL, "nunique"),
+                well_count_column: (WELL, "size"),
+                plate_count_column: (PLATE, "nunique"),
+                plate_layout_count_column: ("plate_layout", "nunique"),
+                well_position_count_column: (WELL, "nunique"),
             }
         )
         .reset_index()
