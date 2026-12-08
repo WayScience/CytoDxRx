@@ -15,6 +15,7 @@ They are checked in one of three ways, and the docs say which:
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | plate geometry  | a well name and its row and column are the same information: converting one way and back returns the original, for every well of every plate format                            |
 | design table    | every well of every plate has exactly one role; a compound well never holds a control value as its compound, and a control well never holds any other compound                 |
+| layout          | two plates share a layout exactly when every well has the same role and compound, whatever the order of the rows of the design table                                           |
 | identifiability | a grade is always one of the three; turning empty wells into control wells, with every compound well unchanged, never lowers a grade                                           |
 | correction      | a correction is a constant per well and feature, so the median of the corrected cells of a well equals the corrected well profile                                              |
 | correction      | the weight used to shrink a layout's amplitude toward the shared value is between 0 and 1, so the shrunk amplitude lies between the layout's own estimate and the shared value |
