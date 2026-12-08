@@ -99,3 +99,22 @@ def test_long_lists_of_problems_are_cut_off(experiment: Experiment) -> None:
     with pytest.raises(ExperimentError) as error:
         experiment.check_profiles(repeated)
     assert str(error.value).count("Metadata_Well") == 5
+
+
+@pytest.mark.parametrize("missing", [np.nan, None, pd.NA], ids=["nan", "none", "na"])
+def test_check_profiles_rejects_a_missing_plate(
+    experiment: Experiment, missing: object
+) -> None:
+    profiles = _profiles(experiment).iloc[:2].copy()
+    profiles[PLATE] = pd.Series([missing, "typo"], index=profiles.index, dtype=object)
+    with pytest.raises(ExperimentError, match="no plate name"):
+        experiment.check_profiles(profiles)
+
+
+def test_check_profiles_lists_unknown_plates_of_mixed_types(
+    experiment: Experiment,
+) -> None:
+    profiles = _profiles(experiment).iloc[:2].copy()
+    profiles[PLATE] = pd.Series([7, "typo"], index=profiles.index, dtype=object)
+    with pytest.raises(ExperimentError, match="not in the design"):
+        experiment.check_profiles(profiles)

@@ -279,11 +279,13 @@ def build_design(
     _require_columns(
         barcodes, [barcode_columns.plate, barcode_columns.platemap], "the barcode table"
     )
-    plates = barcodes[barcode_columns.plate].map(_clean)
     names = barcodes[barcode_columns.platemap].map(_clean)
-    if plates.isna().any() or names.isna().any():
+    # Plate names are used as given, so that they match the profiles exactly.
+    plates = barcodes[barcode_columns.plate]
+    if plates.map(_clean).isna().any() or names.isna().any():
         msg = "the barcode table has a plate or a platemap name that is blank"
         raise DesignError(msg)
+    plates = plates.map(str)
     repeated = sorted(plates[plates.duplicated()].unique())
     if repeated:
         msg = f"plates listed more than once in the barcode table: {repeated}"
@@ -345,6 +347,14 @@ def render_roles(design: pd.DataFrame, plate: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _read_csv(path: str | Path) -> pd.DataFrame:
+    """Read a CSV file as text, with only blank cells as missing values.
+
+    pandas would otherwise read identifiers such as ``NA`` or ``NULL`` as missing.
+    """
+    return pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
+
+
 def _find_platemap(directory: Path, name: str) -> Path:
     """Return the file of a platemap, with or without its ``.csv`` extension."""
     for candidate in (directory / name, directory / f"{name}.csv"):
@@ -386,13 +396,13 @@ def read_design(
     DesignError
         If a platemap file is missing or the platemaps are not valid.
     """
-    barcodes = pd.read_csv(barcode_file, dtype=str)
+    barcodes = _read_csv(barcode_file)
     _require_columns(
         barcodes, [barcode_columns.plate, barcode_columns.platemap], "the barcode table"
     )
     directory = Path(platemap_dir)
     platemaps = {
-        name: pd.read_csv(_find_platemap(directory, name), dtype=str)
+        name: _read_csv(_find_platemap(directory, name))
         for name in barcodes[barcode_columns.platemap].dropna().map(str.strip).unique()
     }
     return build_design(barcodes, platemaps, format_spec, barcode_columns, columns)

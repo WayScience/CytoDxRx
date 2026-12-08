@@ -27,6 +27,8 @@ A platemap needs a well column and a compound identifier column.
 A solvent column is optional.
 The column names are parameters.
 A platemap may also have a role column that sets each well's role explicitly.
+In CSV files only a blank cell is missing: text such as `NA` is read as a value.
+Plate names are used as given, so they must match the profiles exactly.
 
 ### Plate format
 

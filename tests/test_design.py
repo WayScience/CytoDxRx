@@ -331,3 +331,24 @@ def test_render_roles_keeps_the_row_order_beyond_row_z() -> None:
     labels = [line.split()[0] for line in render_roles(design, "P1").splitlines()[1:]]
     assert labels == [*"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "AA", "AB"]
     assert "\nAA  c\n" in render_roles(design, "P1")
+
+
+def test_only_a_blank_cell_of_a_csv_file_is_missing(tmp_path: Path) -> None:
+    (tmp_path / "barcode.csv").write_text("plate,map\nNA,m\n")
+    (tmp_path / "m").write_text("well,compound,solvent\nA01,NA,\nA02,NULL,\nA03,,\n")
+    columns = PlatemapColumns(
+        "well", "compound", solvent="solvent", control_values=("NA",)
+    )
+    design = read_design(tmp_path / "barcode.csv", tmp_path, (1, 3), BARCODES, columns)
+    assert set(design[PLATE]) == {"NA"}
+    assert list(design[ROLE]) == ["control", "compound", "empty"]
+
+
+def test_plate_names_are_used_as_given() -> None:
+    platemap = _platemap([("A01", "BRD-1", None)])
+    design = build_design(
+        _barcodes(("P1", "m"), (" P1 ", "m")), {"m": platemap}, (1, 1), BARCODES, PLAIN
+    )
+    assert list(design[PLATE]) == ["P1", " P1 "]
+    with pytest.raises(DesignError, match="blank"):
+        build_design(_barcodes(("  ", "m")), {"m": platemap}, (1, 1), BARCODES, PLAIN)

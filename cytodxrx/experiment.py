@@ -96,8 +96,8 @@ class Experiment:
         ------
         ExperimentError
             If a column is missing, a well name is not a well of the plate
-            format, a well appears twice on a plate, a plate is not in the
-            design, or a feature is not numeric.
+            format, a well appears twice on a plate, a plate name is missing or
+            not in the design, or a feature is not numeric.
         """
         missing = [name for name in (PLATE, WELL) if name not in profiles.columns]
         if missing:
@@ -115,7 +115,10 @@ class Experiment:
             msg = f"wells that are not on a {self.plate_format}: {bad[:_MAX_REPORTED]}"
             raise ExperimentError(msg)
 
-        unknown = sorted(set(profiles[PLATE]) - set(self.plates))
+        if profiles[PLATE].isna().any():
+            msg = "the profiles have rows with no plate name"
+            raise ExperimentError(msg)
+        unknown = sorted(set(profiles[PLATE]) - set(self.plates), key=str)
         if unknown:
             msg = f"plates in the profiles but not in the design: {unknown}"
             raise ExperimentError(msg)
