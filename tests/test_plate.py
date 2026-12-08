@@ -4,12 +4,12 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from cytodxrx.exceptions import WellNameError
 from cytodxrx.plate import (
     PLATE_96,
     PLATE_384,
     PLATE_1536,
     PlateFormat,
-    WellNameError,
     plate_format,
     row_index,
     row_label,

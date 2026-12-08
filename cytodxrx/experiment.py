@@ -11,16 +11,13 @@ from cytodxrx.design import (
     WELL,
     BarcodeColumns,
     PlatemapColumns,
-    read_design,
+    read_experiment_design,
 )
-from cytodxrx.plate import PlateFormat, WellNameError, plate_format
+from cytodxrx.exceptions import ExperimentError, WellNameError
+from cytodxrx.plate import PlateFormat, plate_format
 
 _METADATA_PREFIX = "Metadata_"
 _MAX_REPORTED = 5
-
-
-class ExperimentError(ValueError):
-    """Profiles do not match the experiment they are meant to describe."""
 
 
 @dataclass(frozen=True)
@@ -32,7 +29,7 @@ class Experiment:
     plate_format : PlateFormat
         The format of every plate.
     design : pandas.DataFrame
-        The design table; see `cytodxrx.design.build_design`.
+        The design table; see `cytodxrx.design.build_experiment_design`.
     """
 
     plate_format: PlateFormat
@@ -67,7 +64,7 @@ class Experiment:
         Experiment
             The experiment, with its design table.
         """
-        design = read_design(
+        design = read_experiment_design(
             barcode_file, platemap_dir, format_spec, barcode_columns, columns
         )
         return cls(plate_format=plate_format(format_spec), design=design)

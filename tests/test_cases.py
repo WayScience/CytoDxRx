@@ -15,12 +15,12 @@ import pytest
 
 from cytodxrx.design import (
     BarcodeColumns,
-    DesignError,
     PlatemapColumns,
     Role,
     assign_role,
-    build_design,
+    build_experiment_design,
 )
+from cytodxrx.exceptions import DesignError
 
 CASES = Path(__file__).parent / "cases"
 
@@ -57,7 +57,7 @@ def test_platemap_that_cannot_be_a_design(case: dict) -> None:
     columns = PlatemapColumns("well", "compound", solvent="solvent", role="role")
     barcodes = pd.DataFrame({"plate": ["P1"], "map": ["m"]})
     with pytest.raises(DesignError) as error:
-        build_design(
+        build_experiment_design(
             barcodes,
             {"m": platemap},
             tuple(case["shape"]),

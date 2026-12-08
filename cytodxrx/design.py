@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from cytodxrx.plate import PlateFormat, WellNameError, plate_format, row_label
+from cytodxrx.exceptions import DesignError, WellNameError
+from cytodxrx.plate import PlateFormat, plate_format, row_label
 
 PLATE = "Metadata_Plate"
 WELL = "Metadata_Well"
@@ -25,10 +26,6 @@ PLATEMAP = "Metadata_Platemap"
 DESIGN_COLUMNS = (PLATE, WELL, ROW, COLUMN, ROLE, COMPOUND, SOLVENT, PLATEMAP)
 
 _MAX_REPORTED = 5
-
-
-class DesignError(ValueError):
-    """The platemaps cannot be turned into a valid design table."""
 
 
 class Role(StrEnum):
@@ -240,7 +237,7 @@ def _platemap_design(
     return pd.DataFrame(rows)
 
 
-def build_design(
+def build_experiment_design(
     barcodes: pd.DataFrame,
     platemaps: Mapping[str, pd.DataFrame],
     format_spec: "int | tuple[int, int] | PlateFormat",
@@ -319,7 +316,7 @@ def render_roles(design: pd.DataFrame, plate: str) -> str:
     Parameters
     ----------
     design : pandas.DataFrame
-        The design table; see `build_design`.
+        The design table; see `build_experiment_design`.
     plate : str
         The plate to draw.
 
@@ -364,7 +361,7 @@ def _find_platemap(directory: Path, name: str) -> Path:
     raise DesignError(msg)
 
 
-def read_design(
+def read_experiment_design(
     barcode_file: str | Path,
     platemap_dir: str | Path,
     format_spec: "int | tuple[int, int] | PlateFormat",
@@ -389,7 +386,7 @@ def read_design(
     Returns
     -------
     pandas.DataFrame
-        The design table; see `build_design`.
+        The design table; see `build_experiment_design`.
 
     Raises
     ------
@@ -405,4 +402,6 @@ def read_design(
         name: _read_csv(_find_platemap(directory, name))
         for name in barcodes[barcode_columns.platemap].dropna().map(str.strip).unique()
     }
-    return build_design(barcodes, platemaps, format_spec, barcode_columns, columns)
+    return build_experiment_design(
+        barcodes, platemaps, format_spec, barcode_columns, columns
+    )

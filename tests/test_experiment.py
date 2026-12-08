@@ -8,7 +8,8 @@ import pandas as pd
 import pytest
 
 from cytodxrx.design import PLATE, WELL, BarcodeColumns, PlatemapColumns
-from cytodxrx.experiment import Experiment, ExperimentError
+from cytodxrx.exceptions import ExperimentError
+from cytodxrx.experiment import Experiment
 from cytodxrx.plate import PLATE_384
 
 DATA = Path(__file__).parent / "data" / "sknas"

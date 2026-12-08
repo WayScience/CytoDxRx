@@ -17,15 +17,15 @@ from cytodxrx.design import (
     SOLVENT,
     WELL,
     BarcodeColumns,
-    DesignError,
     PlatemapColumns,
     Role,
     assign_role,
-    build_design,
-    read_design,
+    build_experiment_design,
+    read_experiment_design,
     render_roles,
     role_problem,
 )
+from cytodxrx.exceptions import DesignError
 from cytodxrx.plate import PLATE_96, PLATE_384
 
 DATA = Path(__file__).parent / "data"
@@ -85,7 +85,7 @@ def test_design_of_each_screen_matches_its_platemaps(
     screen: tuple, format_spec: int, n_plates: int
 ) -> None:
     directory, barcode_columns, columns = screen
-    design = read_design(
+    design = read_experiment_design(
         directory / "barcode_platemap.csv",
         directory,
         format_spec,
@@ -123,7 +123,7 @@ def test_the_384_well_screens_keep_controls_in_two_columns_apart_from_compounds(
     None
 ):
     for directory, barcode_columns, columns in (CHP134, SKNAS):
-        design = read_design(
+        design = read_experiment_design(
             directory / "barcode_platemap.csv", directory, 384, barcode_columns, columns
         )
         controls = set(design.loc[design[ROLE] == "control", COLUMN])
@@ -134,7 +134,7 @@ def test_the_384_well_screens_keep_controls_in_two_columns_apart_from_compounds(
 
 def test_the_cardiac_fibrosis_design_lists_only_interior_wells() -> None:
     directory, barcode_columns, columns = CARDIAC
-    design = read_design(
+    design = read_experiment_design(
         directory / "barcode_platemap.csv",
         directory,
         PLATE_96,
@@ -160,7 +160,7 @@ def _barcodes(*pairs: tuple[str, str]) -> pd.DataFrame:
 
 def test_wells_that_a_platemap_does_not_list_are_empty() -> None:
     platemap = _platemap([("A01", "BRD-1", "DMSO"), ("A02", None, "DMSO")])
-    design = build_design(
+    design = build_experiment_design(
         _barcodes(("P1", "m")), {"m": platemap}, (2, 3), BARCODES, PLAIN
     )
     assert list(design[ROLE]) == [
@@ -176,7 +176,7 @@ def test_wells_that_a_platemap_does_not_list_are_empty() -> None:
 
 def test_plates_sharing_a_platemap_get_the_same_design() -> None:
     platemap = _platemap([("A01", "BRD-1", None)])
-    design = build_design(
+    design = build_experiment_design(
         _barcodes(("P1", "m"), ("P2", "m")), {"m": platemap}, (1, 2), BARCODES, PLAIN
     )
     assert list(design[PLATE]) == ["P1", "P1", "P2", "P2"]
@@ -188,7 +188,7 @@ def test_an_explicit_role_column_decides() -> None:
         {"well": ["A01", "A02"], "compound": [None, None], "role": ["empty", "control"]}
     )
     columns = PlatemapColumns("well", "compound", role="role")
-    design = build_design(
+    design = build_experiment_design(
         _barcodes(("P1", "m")), {"m": platemap}, (1, 2), BARCODES, columns
     )
     assert list(design[ROLE]) == ["empty", "control"]
@@ -197,19 +197,23 @@ def test_an_explicit_role_column_decides() -> None:
 def test_barcode_table_problems_are_errors() -> None:
     platemap = {"m": _platemap([("A01", None, None)])}
     with pytest.raises(DesignError, match="more than once"):
-        build_design(
+        build_experiment_design(
             _barcodes(("P1", "m"), ("P1", "m")), platemap, (1, 2), BARCODES, PLAIN
         )
     with pytest.raises(DesignError, match="not given"):
-        build_design(_barcodes(("P1", "other")), platemap, (1, 2), BARCODES, PLAIN)
+        build_experiment_design(
+            _barcodes(("P1", "other")), platemap, (1, 2), BARCODES, PLAIN
+        )
     with pytest.raises(DesignError, match="blank"):
-        build_design(_barcodes(("P1", "")), platemap, (1, 2), BARCODES, PLAIN)
+        build_experiment_design(
+            _barcodes(("P1", "")), platemap, (1, 2), BARCODES, PLAIN
+        )
     with pytest.raises(DesignError, match="has no column"):
-        build_design(
+        build_experiment_design(
             _barcodes(("P1", "m")), platemap, (1, 2), BarcodeColumns("x", "map"), PLAIN
         )
     with pytest.raises(DesignError, match="has no column"):
-        build_design(
+        build_experiment_design(
             _barcodes(("P1", "m")),
             platemap,
             (1, 2),
@@ -221,7 +225,9 @@ def test_barcode_table_problems_are_errors() -> None:
 def test_a_missing_platemap_file_is_an_error(tmp_path: Path) -> None:
     (tmp_path / "barcode.csv").write_text("plate,map\nP1,absent\n")
     with pytest.raises(DesignError, match="no platemap file 'absent'"):
-        read_design(tmp_path / "barcode.csv", tmp_path, PLATE_384, BARCODES, PLAIN)
+        read_experiment_design(
+            tmp_path / "barcode.csv", tmp_path, PLATE_384, BARCODES, PLAIN
+        )
 
 
 @st.composite
@@ -257,7 +263,7 @@ def _experiments(draw: st.DrawFn) -> tuple[int, pd.DataFrame, pd.DataFrame]:
 @given(_experiments())
 def test_every_well_of_every_plate_has_exactly_one_role(experiment: tuple) -> None:
     shape, barcodes, platemap = experiment
-    design = build_design(barcodes, {"m": platemap}, shape, BARCODES, PLAIN)
+    design = build_experiment_design(barcodes, {"m": platemap}, shape, BARCODES, PLAIN)
     n_wells = shape[0] * shape[1]
     assert len(design) == len(barcodes) * n_wells
     assert not design.duplicated([PLATE, WELL]).any()
@@ -269,7 +275,7 @@ def test_every_well_of_every_plate_has_exactly_one_role(experiment: tuple) -> No
 
 def test_the_design_has_a_clean_row_index() -> None:
     platemap = _platemap([("A01", "BRD-1", None)])
-    design = build_design(
+    design = build_experiment_design(
         _barcodes(("P1", "m"), ("P2", "m")), {"m": platemap}, (1, 2), BARCODES, PLAIN
     )
     assert list(design.index) == list(range(len(design)))
@@ -278,7 +284,9 @@ def test_the_design_has_a_clean_row_index() -> None:
 def test_identifiers_that_look_like_numbers_stay_text(tmp_path: Path) -> None:
     (tmp_path / "barcode.csv").write_text("plate,map\n0123,007\n")
     (tmp_path / "007.csv").write_text("well,compound,solvent\nA01,0042,\nA02,,1.0\n")
-    design = read_design(tmp_path / "barcode.csv", tmp_path, (1, 3), BARCODES, PLAIN)
+    design = read_experiment_design(
+        tmp_path / "barcode.csv", tmp_path, (1, 3), BARCODES, PLAIN
+    )
     assert set(design[PLATE]) == {"0123"}
     assert set(design[PLATEMAP]) == {"007"}
     assert list(design[COMPOUND].dropna()) == ["0042"]
@@ -288,9 +296,9 @@ def test_identifiers_that_look_like_numbers_stay_text(tmp_path: Path) -> None:
 def test_errors_say_which_table_or_platemap_they_are_about() -> None:
     barcodes = _barcodes(("P1", "m"))
     with pytest.raises(DesignError, match="the barcode table has no column"):
-        build_design(barcodes, {}, (1, 2), BarcodeColumns("x", "map"), PLAIN)
+        build_experiment_design(barcodes, {}, (1, 2), BarcodeColumns("x", "map"), PLAIN)
     with pytest.raises(DesignError, match="platemap 'm' has no column"):
-        build_design(
+        build_experiment_design(
             barcodes,
             {"m": _platemap([])},
             (1, 2),
@@ -302,20 +310,24 @@ def test_errors_say_which_table_or_platemap_they_are_about() -> None:
 def test_a_missing_platemap_file_names_both_spellings(tmp_path: Path) -> None:
     (tmp_path / "barcode.csv").write_text("plate,map\nP1,absent\n")
     with pytest.raises(DesignError, match=r"'absent' or 'absent.csv'"):
-        read_design(tmp_path / "barcode.csv", tmp_path, PLATE_384, BARCODES, PLAIN)
+        read_experiment_design(
+            tmp_path / "barcode.csv", tmp_path, PLATE_384, BARCODES, PLAIN
+        )
 
 
 def test_a_platemap_file_is_found_with_or_without_its_extension(tmp_path: Path) -> None:
     (tmp_path / "with_extension.csv").write_text("well,compound,solvent\nA01,BRD-1,\n")
     (tmp_path / "plain").write_text("well,compound,solvent\nA01,BRD-2,\n")
     (tmp_path / "barcode.csv").write_text("plate,map\nP1,with_extension\nP2,plain\n")
-    design = read_design(tmp_path / "barcode.csv", tmp_path, (1, 1), BARCODES, PLAIN)
+    design = read_experiment_design(
+        tmp_path / "barcode.csv", tmp_path, (1, 1), BARCODES, PLAIN
+    )
     assert list(design[COMPOUND]) == ["BRD-1", "BRD-2"]
 
 
 def test_render_roles_draws_the_plate() -> None:
     platemap = _platemap([("A01", "BRD-1", None), ("A02", None, "DMSO")])
-    design = build_design(
+    design = build_experiment_design(
         _barcodes(("P1", "m")), {"m": platemap}, (2, 3), BARCODES, PLAIN
     )
     assert render_roles(design, "P1") == "    1  2  3\nA   c  d  .\nB   .  .  .\n"
@@ -325,7 +337,7 @@ def test_render_roles_draws_the_plate() -> None:
 
 def test_render_roles_keeps_the_row_order_beyond_row_z() -> None:
     platemap = _platemap([("AA01", "BRD-1", None)])
-    design = build_design(
+    design = build_experiment_design(
         _barcodes(("P1", "m")), {"m": platemap}, (28, 1), BARCODES, PLAIN
     )
     labels = [line.split()[0] for line in render_roles(design, "P1").splitlines()[1:]]
@@ -339,16 +351,20 @@ def test_only_a_blank_cell_of_a_csv_file_is_missing(tmp_path: Path) -> None:
     columns = PlatemapColumns(
         "well", "compound", solvent="solvent", control_values=("NA",)
     )
-    design = read_design(tmp_path / "barcode.csv", tmp_path, (1, 3), BARCODES, columns)
+    design = read_experiment_design(
+        tmp_path / "barcode.csv", tmp_path, (1, 3), BARCODES, columns
+    )
     assert set(design[PLATE]) == {"NA"}
     assert list(design[ROLE]) == ["control", "compound", "empty"]
 
 
 def test_plate_names_are_used_as_given() -> None:
     platemap = _platemap([("A01", "BRD-1", None)])
-    design = build_design(
+    design = build_experiment_design(
         _barcodes(("P1", "m"), (" P1 ", "m")), {"m": platemap}, (1, 1), BARCODES, PLAIN
     )
     assert list(design[PLATE]) == ["P1", " P1 "]
     with pytest.raises(DesignError, match="blank"):
-        build_design(_barcodes(("  ", "m")), {"m": platemap}, (1, 1), BARCODES, PLAIN)
+        build_experiment_design(
+            _barcodes(("  ", "m")), {"m": platemap}, (1, 1), BARCODES, PLAIN
+        )

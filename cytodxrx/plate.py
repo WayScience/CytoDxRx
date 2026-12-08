@@ -9,12 +9,10 @@ Row and column indexes in this module are zero-based.
 import re
 from dataclasses import dataclass
 
+from cytodxrx.exceptions import WellNameError
+
 _WELL_NAME = re.compile(r"^([A-Za-z]+)(\d+)$")
 _LETTERS = 26
-
-
-class WellNameError(ValueError):
-    """A well name is malformed or lies outside the plate format."""
 
 
 def row_label(index: int) -> str:

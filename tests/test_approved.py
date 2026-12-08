@@ -12,7 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from cytodxrx.design import BarcodeColumns, PlatemapColumns, read_design, render_roles
+from cytodxrx.design import (
+    BarcodeColumns,
+    PlatemapColumns,
+    read_experiment_design,
+    render_roles,
+)
 
 DATA = Path(__file__).parent / "data"
 APPROVED = Path(__file__).parent / "approved"
@@ -40,7 +45,7 @@ SCREENS = {
 def test_the_drawing_of_the_first_plate_is_the_approved_one(screen: str) -> None:
     format_spec, barcode_columns, columns = SCREENS[screen]
     directory = DATA / screen
-    design = read_design(
+    design = read_experiment_design(
         directory / "barcode_platemap.csv",
         directory,
         format_spec,
