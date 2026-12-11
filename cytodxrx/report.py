@@ -21,6 +21,7 @@ import pandas as pd
 mpl.use("Agg")
 import matplotlib.pyplot as plt
 
+from cytodxrx.group_statistics import center_within_groups
 from cytodxrx.plate import row_label
 
 if TYPE_CHECKING:
@@ -115,13 +116,7 @@ class _Positions:
         standardized = (
             values[np.ix_(self.in_use, self.usable)] / self.spread[self.usable]
         )
-        centered = (
-            standardized
-            - pd.DataFrame(standardized)
-            .groupby(self.plates)
-            .transform("mean")
-            .to_numpy()
-        )
+        centered = center_within_groups(standardized, self.plates)
         frame = pd.DataFrame(centered)
         frame["row"], frame["column"] = self.rows, self.columns
         means = frame.groupby(["row", "column"]).mean()

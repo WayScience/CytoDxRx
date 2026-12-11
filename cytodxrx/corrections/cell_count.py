@@ -40,7 +40,6 @@ from cytodxrx.correction import (
     CorrectionContext,
     Evidence,
     FittedCorrection,
-    permutation_evidence,
 )
 from cytodxrx.correction_registry import register_correction
 from cytodxrx.decision_rules import (
@@ -49,7 +48,28 @@ from cytodxrx.decision_rules import (
     N_PERMUTATIONS,
     RANDOM_SEED,
 )
+from cytodxrx.group_statistics import center_within_groups, clip_to_group_quantiles
+from cytodxrx.permutation_tests import permutation_evidence
 from cytodxrx.plate import row_label
+from cytodxrx.position_map import backfit_median_map
+
+NONE = "none"
+TECHNICAL = "technical"
+OBSERVED = "observed"
+MODES = (NONE, TECHNICAL, OBSERVED)
+
+
+_MODE_NOTES = {
+    TECHNICAL: (
+        "every well is adjusted by the log count its plate and position predict, "
+        "not by its own count; this overlaps with the tilt, and where compounds "
+        "always sit at the same positions the count map is tied to them"
+    ),
+    OBSERVED: (
+        "every well is adjusted by its own count, which removes the part of a "
+        "compound's effect that works through cell number, such as toxicity"
+    ),
+}
 
 
 def log_cell_count(context: CorrectionContext) -> np.ndarray:
@@ -69,27 +89,6 @@ def log_cell_count(context: CorrectionContext) -> np.ndarray:
         return np.log(np.where(context.cell_count > 0, context.cell_count, np.nan))
 
 
-def _centered_within(values: np.ndarray, keys: list[np.ndarray]) -> np.ndarray:
-    """Subtract the mean of each group (given by keys) from values."""
-    frame = pd.DataFrame(values)
-    return values - frame.groupby(keys).transform("mean").to_numpy()
-
-
-def _clipped_to_plate_quantiles(
-    covariate: np.ndarray, plates: np.ndarray
-) -> np.ndarray:
-    """Clip a covariate to the 5th and 95th percentiles of its plate.
-
-    A few nearly empty or overgrown wells would otherwise be extrapolated far
-    beyond the counts the slope was fitted on.
-    """
-    low, high = CELL_COUNT_WINSOR_QUANTILES
-    quantiles = pd.Series(covariate).groupby(plates).quantile([low, high]).unstack()
-    lower = pd.Series(plates).map(quantiles[low]).to_numpy()
-    upper = pd.Series(plates).map(quantiles[high]).to_numpy()
-    return np.clip(covariate, lower, upper)
-
-
 def _control_covariate(
     context: CorrectionContext, log_count: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -104,20 +103,74 @@ def _control_covariate(
         context.plate[counted_controls],
         context.column[counted_controls],
     ]
-    centered_log_count = (
-        log_count[counted_controls]
-        - pd.Series(log_count[counted_controls])
-        .groupby(plate_and_column)
-        .transform("mean")
-        .to_numpy()
+    centered_log_count = center_within_groups(
+        log_count[counted_controls], plate_and_column
     )
     return counted_controls, centered_log_count
 
 
-NONE = "none"
-TECHNICAL = "technical"
-OBSERVED = "observed"
-MODES = (NONE, TECHNICAL, OBSERVED)
+def _observed_covariate(
+    context: CorrectionContext,
+    log_count: np.ndarray,
+    counted_controls: np.ndarray,
+    centered_log_count: np.ndarray,
+) -> np.ndarray:
+    """Return each well's own log count, centered and clipped as pccma did.
+
+    Compound wells are centered on their plate's compound wells, control wells
+    within plate and column; both are clipped to the plate's 5th to 95th
+    percentiles. Wells without a count get 0.
+    """
+    covariate = np.zeros(context.n_wells)
+    counted_compounds = np.where(context.is_compound & np.isfinite(log_count))[0]
+    if len(counted_compounds):
+        plates = context.plate[counted_compounds]
+        plate_centered = center_within_groups(log_count[counted_compounds], plates)
+        covariate[counted_compounds] = clip_to_group_quantiles(
+            plate_centered, plates, CELL_COUNT_WINSOR_QUANTILES
+        )
+    covariate[counted_controls] = clip_to_group_quantiles(
+        centered_log_count, context.plate[counted_controls], CELL_COUNT_WINSOR_QUANTILES
+    )
+    return covariate
+
+
+def _position_predicted_log_count(
+    context: CorrectionContext, log_count: np.ndarray
+) -> tuple[np.ndarray, pd.DataFrame]:
+    """Return the log count each well's position predicts, and the map's size.
+
+    The log counts of all counted wells are centered on their plate, and a
+    row-plus-column map is fitted on them by median backfitting (as the tilt
+    map). Every well in use gets the map at its position, whatever its own count.
+    """
+    counted = np.where(
+        (context.is_compound | context.is_control) & np.isfinite(log_count)
+    )[0]
+    plates = context.plate[counted]
+    plate_centered = center_within_groups(log_count[counted], plates)
+    count_map = backfit_median_map(
+        plate_centered[:, None],
+        context.row[counted],
+        context.column[counted] - 1,
+        context.n_rows,
+        context.n_columns,
+    )
+    in_use = context.is_compound | context.is_control
+    covariate = np.zeros(context.n_wells)
+    covariate[in_use] = count_map.at(context.row[in_use], context.column[in_use] - 1)[
+        :, 0
+    ]
+    table = pd.DataFrame(
+        {
+            "position": [f"row {row_label(k)}" for k in range(context.n_rows)]
+            + [f"column {k + 1}" for k in range(context.n_columns)],
+            "log_count_level": np.concatenate(
+                [count_map.row_level[:, 0], count_map.column_level[:, 0]]
+            ),
+        }
+    )
+    return covariate, table
 
 
 @register_correction
@@ -170,7 +223,9 @@ class CellCountAdjustment(Correction):
             context.plate[counted_controls],
             context.column[counted_controls],
         ]
-        centered_features = _centered_within(values[counted_controls], plate_and_column)
+        centered_features = center_within_groups(
+            values[counted_controls], plate_and_column
+        )
         feature_energy = (centered_features**2).sum(axis=0)
         varies = feature_energy > 0
         centered_features = centered_features[:, varies]
@@ -240,7 +295,9 @@ class CellCountAdjustment(Correction):
             context.plate[counted_controls],
             context.column[counted_controls],
         ]
-        centered_features = _centered_within(values[counted_controls], plate_and_column)
+        centered_features = center_within_groups(
+            values[counted_controls], plate_and_column
+        )
         # least-squares slope through the origin, one per feature
         slope = (centered_log_count[:, None] * centered_features).sum(axis=0) / (
             centered_log_count**2
@@ -269,91 +326,3 @@ class CellCountAdjustment(Correction):
             parameters=parameters,
             notes=notes,
         )
-
-
-_MODE_NOTES = {
-    TECHNICAL: (
-        "every well is adjusted by the log count its plate and position predict, "
-        "not by its own count; this overlaps with the tilt, and where compounds "
-        "always sit at the same positions the count map is tied to them"
-    ),
-    OBSERVED: (
-        "every well is adjusted by its own count, which removes the part of a "
-        "compound's effect that works through cell number, such as toxicity"
-    ),
-}
-
-
-def _observed_covariate(
-    context: CorrectionContext,
-    log_count: np.ndarray,
-    counted_controls: np.ndarray,
-    centered_log_count: np.ndarray,
-) -> np.ndarray:
-    """Return each well's own log count, centered and clipped as pccma did.
-
-    Compound wells are centered on their plate's compound wells, control wells
-    within plate and column; both are clipped to the plate's 5th to 95th
-    percentiles. Wells without a count get 0.
-    """
-    covariate = np.zeros(context.n_wells)
-    counted_compounds = np.where(context.is_compound & np.isfinite(log_count))[0]
-    if len(counted_compounds):
-        plates = context.plate[counted_compounds]
-        plate_centered = (
-            log_count[counted_compounds]
-            - pd.Series(log_count[counted_compounds])
-            .groupby(plates)
-            .transform("mean")
-            .to_numpy()
-        )
-        covariate[counted_compounds] = _clipped_to_plate_quantiles(
-            plate_centered, plates
-        )
-    covariate[counted_controls] = _clipped_to_plate_quantiles(
-        centered_log_count, context.plate[counted_controls]
-    )
-    return covariate
-
-
-def _position_predicted_log_count(
-    context: CorrectionContext, log_count: np.ndarray
-) -> tuple[np.ndarray, pd.DataFrame]:
-    """Return the log count each well's position predicts, and the map's size.
-
-    The log counts of all counted wells are centered on their plate, and a
-    row-plus-column map is fitted on them by median backfitting (as the tilt
-    map). Every well in use gets the map at its position, whatever its own count.
-    """
-    from cytodxrx.corrections.tilt import backfit_median_map  # noqa: PLC0415
-
-    counted = np.where(
-        (context.is_compound | context.is_control) & np.isfinite(log_count)
-    )[0]
-    plates = context.plate[counted]
-    plate_centered = (
-        log_count[counted]
-        - pd.Series(log_count[counted]).groupby(plates).transform("mean").to_numpy()
-    )
-    count_map = backfit_median_map(
-        plate_centered[:, None],
-        context.row[counted],
-        context.column[counted] - 1,
-        context.n_rows,
-        context.n_columns,
-    )
-    in_use = context.is_compound | context.is_control
-    covariate = np.zeros(context.n_wells)
-    covariate[in_use] = count_map.at(context.row[in_use], context.column[in_use] - 1)[
-        :, 0
-    ]
-    table = pd.DataFrame(
-        {
-            "position": [f"row {row_label(k)}" for k in range(context.n_rows)]
-            + [f"column {k + 1}" for k in range(context.n_columns)],
-            "log_count_level": np.concatenate(
-                [count_map.row_level[:, 0], count_map.column_level[:, 0]]
-            ),
-        }
-    )
-    return covariate, table

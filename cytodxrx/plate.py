@@ -9,6 +9,9 @@ Row and column indexes in this module are zero-based.
 import re
 from dataclasses import dataclass
 
+import numpy as np
+import pandas as pd
+
 from cytodxrx.exceptions import WellNameError
 
 _WELL_NAME = re.compile(r"^([A-Za-z]+)(\d+)$")
@@ -168,6 +171,23 @@ class PlateFormat:
         """
         return self.name(*self.parse(well))
 
+    def normalize_all(self, wells: "pd.Series | list[str]") -> np.ndarray:
+        """Return the canonical names of many wells, normalizing each name once.
+
+        Parameters
+        ----------
+        wells : pandas.Series or list of str
+            Well names in any form that `parse` accepts.
+
+        Returns
+        -------
+        numpy.ndarray
+            The canonical well names, in the same order.
+        """
+        names = pd.Series(wells, dtype=str)
+        canonical = {name: self.normalize(name) for name in names.unique()}
+        return names.map(canonical).to_numpy()
+
     def wells(self) -> list[str]:
         """Return every well name, row by row.
 
@@ -224,3 +244,24 @@ def plate_format(spec: "int | tuple[int, int] | PlateFormat") -> PlateFormat:
         return _BY_WELLS[spec]
     n_rows, n_columns = spec
     return PlateFormat(n_rows=n_rows, n_columns=n_columns)
+
+
+def canonical_well_name(well: object) -> str:
+    """Return the canonical name of a well without checking it against a plate.
+
+    Parameters
+    ----------
+    well : object
+        A well name such as ``a1`` or ``A01``.
+
+    Returns
+    -------
+    str
+        ``A01`` for ``a1`` or ``A01``; text that is not a well name is returned
+        stripped and otherwise unchanged.
+    """
+    text = str(well).strip()
+    match = _WELL_NAME.match(text)
+    if match is None:
+        return text
+    return f"{match.group(1).upper()}{int(match.group(2)):02d}"

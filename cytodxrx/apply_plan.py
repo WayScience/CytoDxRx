@@ -67,13 +67,6 @@ def _provenance(plan: CorrectionPlan, plan_path: Path) -> dict:
     }
 
 
-def _canonical_wells(profiles: pd.DataFrame, plate_format: PlateFormat) -> np.ndarray:
-    """Return the canonical name (such as ``A01``) of every row's well."""
-    names = profiles[WELL].astype(str)
-    unique = {name: plate_format.normalize(name) for name in names.unique()}
-    return names.map(unique).to_numpy()
-
-
 def apply_correction_plan(
     plan_path: str | Path, profiles: pd.DataFrame
 ) -> tuple[pd.DataFrame, dict]:
@@ -107,7 +100,7 @@ def apply_correction_plan(
     provenance = _provenance(plan, plan_path)
     if combined is None:
         return profiles.copy(), provenance
-    canonical = _canonical_wells(profiles, PlateFormat(rows, columns))
+    canonical = PlateFormat(rows, columns).normalize_all(profiles[WELL])
     return add_correction_table(profiles, combined, canonical), provenance
 
 
@@ -148,7 +141,7 @@ def apply_correction_plan_to_parquet(
         for batch in source.iter_batches(batch_size=batch_size):
             frame = batch.to_pandas()
             if combined is not None:
-                canonical = _canonical_wells(frame, plate_format)
+                canonical = plate_format.normalize_all(frame[WELL])
                 corrected = add_correction_table(frame, combined, canonical)
                 for name in corrected.columns:
                     if name in combined.columns and name not in KEY_COLUMNS:

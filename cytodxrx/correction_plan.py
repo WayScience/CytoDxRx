@@ -21,11 +21,13 @@ from pathlib import Path
 
 import yaml
 
+from cytodxrx.config_checks import check_keys
 from cytodxrx.correction_registry import CORRECTION_ORDER
+from cytodxrx.position_effect_identifiability import Identifiability
 
 FORMAT_VERSION = 1
 STATUSES = ("proposed", "approved", "rejected")
-GRADES = ("by_design", "under_assumption", "not_identifiable")
+GRADES = tuple(grade.value for grade in Identifiability)
 
 _PLAN_KEYS = {
     "cytodxrx_plan",
@@ -136,20 +138,9 @@ class CorrectionPlan:
         return [entry for entry in self.entries if entry.status == "approved"]
 
 
-def _check_keys(table: object, allowed: set[str], what: str) -> dict:
-    """Return ``table`` if it is a mapping with exactly the allowed keys."""
-    if not isinstance(table, dict):
-        msg = f"{what} must be a mapping"
-        raise CorrectionPlanError(msg)
-    unknown = sorted(set(table) - allowed)
-    missing = sorted(allowed - set(table))
-    if unknown:
-        msg = f"{what} has unknown keys {unknown}"
-        raise CorrectionPlanError(msg)
-    if missing:
-        msg = f"{what} is missing {missing}"
-        raise CorrectionPlanError(msg)
-    return table
+def _check_keys(table: object, keys: set[str], what: str) -> dict:
+    """Check that a part of the plan has exactly these keys."""
+    return check_keys(table, keys, set(), what, CorrectionPlanError)
 
 
 def check_correction_plan(plan: CorrectionPlan) -> None:

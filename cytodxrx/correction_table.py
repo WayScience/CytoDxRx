@@ -88,6 +88,26 @@ def check_correction_table(table: pd.DataFrame) -> None:
         raise ExperimentError(msg)
 
 
+def file_checksum(path: str | Path) -> str:
+    """Return the SHA-256 checksum of a file.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        The file.
+
+    Returns
+    -------
+    str
+        The hexadecimal digest.
+    """
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def write_correction_table(table: pd.DataFrame, path: str | Path) -> str:
     """Write a correction table and return the checksum of the file.
 
@@ -109,26 +129,6 @@ def write_correction_table(table: pd.DataFrame, path: str | Path) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(path, index=False)
     return file_checksum(path)
-
-
-def file_checksum(path: str | Path) -> str:
-    """Return the SHA-256 checksum of a file.
-
-    Parameters
-    ----------
-    path : str or pathlib.Path
-        The file.
-
-    Returns
-    -------
-    str
-        The hexadecimal digest.
-    """
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as file:
-        for block in iter(lambda: file.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def read_correction_table(

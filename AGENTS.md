@@ -23,7 +23,15 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html   # docs, warn
 ## Layout
 
 - `cytodxrx/`: the package (flat layout). One module per concept, with numpy-style docstrings.
-- `tests/`: `tests/test_<module>.py` covers `cytodxrx/<module>.py`.
+  - `cytodxrx/corrections/`: one module per technical artifact; each holds only its
+    `Correction` class (detect and fit) and helpers specific to it.
+  - Shared numerics live in utility modules, not in a correction: `group_statistics`
+    (centering and clipping within groups), `position_map` (row-plus-column maps,
+    amplitudes, shrinkage), `permutation_tests`, `plate_scaling`, `config_checks`.
+  - Within a module, constants come first, then helpers, then the public functions
+    and classes that use them.
+- `tests/`: `tests/test_<module>.py` covers `cytodxrx/<module>.py`; shared fixtures and
+  design builders are in `tests/conftest.py`. Parameterize cases of one behavior.
 - `docs/`: Sphinx with MyST markdown. The API reference is generated from docstrings,
   one page per module, so a new module needs no docs edit.
 

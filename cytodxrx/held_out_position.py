@@ -26,8 +26,10 @@ cannot leak their compounds into the prediction.
 
 import numpy as np
 
-from cytodxrx.correction import Evidence, permutation_evidence
+from cytodxrx.correction import Evidence
 from cytodxrx.decision_rules import N_PERMUTATIONS, RANDOM_SEED
+from cytodxrx.permutation_tests import permutation_evidence
+from cytodxrx.position_map import CompoundProfiles
 
 MIN_LAYOUTS = 2
 
@@ -55,7 +57,7 @@ def _row_plus_column_means(
 
 
 def held_out_map_test(
-    profiles: "CompoundProfiles",  # noqa: F821 - see cytodxrx.corrections.tilt
+    profiles: CompoundProfiles,
     n_rows: int,
     n_columns: int,
     n_permutations: int = N_PERMUTATIONS,
@@ -65,7 +67,7 @@ def held_out_map_test(
 
     Parameters
     ----------
-    profiles : cytodxrx.corrections.tilt.CompoundProfiles
+    profiles : cytodxrx.position_map.CompoundProfiles
         Replicate-averaged compound profiles with their rows, columns (both
         zero-based) and layouts.
     n_rows, n_columns : int

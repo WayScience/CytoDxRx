@@ -71,8 +71,8 @@ import pandas as pd
 
 from cytodxrx.design import COLUMN, COMPOUND, PLATE, ROLE, ROW, SOLVENT, WELL, Role
 from cytodxrx.experiment import Experiment
-from cytodxrx.plate import PlateFormat, row_index
-from cytodxrx.plate_layout import find_plate_layouts
+from cytodxrx.plate import PlateFormat, canonical_well_name, row_index
+from cytodxrx.plate_layout import first_plate_of_each_layout
 
 
 class Identifiability(StrEnum):
@@ -244,12 +244,9 @@ def _wells_in_use(
 ) -> _Wells:
     """Collect the wells in use of one plate per layout, with their biology."""
     design = experiment.design
-    layout_by_plate = find_plate_layouts(design).set_index(PLATE).squeeze("columns")
-    first_plates = set(
-        layout_by_plate.reset_index().drop_duplicates(layout_by_plate.name)[PLATE]
-    )
+    layout_by_plate = first_plate_of_each_layout(design)
     wells = design[
-        design[PLATE].isin(first_plates) & (design[ROLE] != Role.EMPTY.value)
+        design[PLATE].isin(layout_by_plate.index) & (design[ROLE] != Role.EMPTY.value)
     ]
     kinds = [
         kind_by_well.get((platemap, well), "")
@@ -429,6 +426,21 @@ def weakest_grade_by_artifact(
     return weakest
 
 
+def _is_well_position(values: pd.Series, canonical_wells: pd.Series) -> bool:
+    """Say whether a column only repeats the row or the column of each well."""
+    present = values.notna()
+    if not present.any():
+        return False
+    text = values[present].astype(str).str.strip()
+    wells = canonical_wells[present]
+    row_labels = wells.str.rstrip("0123456789")
+    column_numbers = wells.str[len("A") :].str.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    same_row = (text.str.upper() == row_labels).all()
+    same_column = (text.str.lstrip("0") == column_numbers.str.lstrip("0")).all()
+    same_well = (text.map(canonical_well_name) == wells).all()
+    return bool(same_row or same_column or same_well)
+
+
 def find_control_well_differences(
     platemaps: Mapping[str, pd.DataFrame],
     well_column: str,
@@ -470,7 +482,7 @@ def find_control_well_differences(
         control_wells = control_wells_by_platemap.get(name, set())
         if not control_wells:
             continue
-        canonical_wells = platemap[well_column].map(_canonical_well_name)
+        canonical_wells = platemap[well_column].map(canonical_well_name)
         controls = platemap[canonical_wells.isin(control_wells)]
         for column in platemap.columns:
             if column == well_column or column in ignored_columns:
@@ -491,31 +503,6 @@ def find_control_well_differences(
     return pd.DataFrame(
         rows, columns=["Metadata_Platemap", "platemap_column", "control_values"]
     )
-
-
-def _is_well_position(values: pd.Series, canonical_wells: pd.Series) -> bool:
-    """Say whether a column only repeats the row or the column of each well."""
-    present = values.notna()
-    if not present.any():
-        return False
-    text = values[present].astype(str).str.strip()
-    wells = canonical_wells[present]
-    row_labels = wells.str.rstrip("0123456789")
-    column_numbers = wells.str[len("A") :].str.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
-    same_row = (text.str.upper() == row_labels).all()
-    same_column = (text.str.lstrip("0") == column_numbers.str.lstrip("0")).all()
-    same_well = (text.map(_canonical_well_name) == wells).all()
-    return bool(same_row or same_column or same_well)
-
-
-def _canonical_well_name(well: object) -> str:
-    """Return ``A01`` for ``a1`` or ``A01``; other text is returned unchanged."""
-    text = str(well).strip()
-    letters = text.rstrip("0123456789")
-    digits = text[len(letters) :]
-    if letters.isalpha() and digits.isdigit():
-        return f"{letters.upper()}{int(digits):02d}"
-    return text
 
 
 def control_wells_by_platemap(experiment: Experiment) -> dict[str, set[str]]:
@@ -568,7 +555,7 @@ def biology_by_well(
     for name, platemap in platemaps.items():
         present = [column for column in biology_columns if column in platemap.columns]
         for _, row in platemap.iterrows():
-            kinds[(name, _canonical_well_name(row[well_column]))] = "; ".join(
+            kinds[(name, canonical_well_name(row[well_column]))] = "; ".join(
                 f"{column}={'<blank>' if pd.isna(row[column]) else row[column]}"
                 for column in present
             )

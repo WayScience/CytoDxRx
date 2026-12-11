@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cytodxrx.design import PLATE, WELL, BarcodeColumns, PlatemapColumns
+from cytodxrx.design import PLATE, WELL
 from cytodxrx.exceptions import ExperimentError
 from cytodxrx.experiment import Experiment
 from cytodxrx.plate import PLATE_384
@@ -16,14 +16,9 @@ DATA = Path(__file__).parent / "data" / "sknas"
 
 
 @pytest.fixture
-def experiment() -> Experiment:
-    return Experiment.from_files(
-        DATA / "barcode_platemap.csv",
-        DATA,
-        384,
-        BarcodeColumns("Plate_Barcode", "File_Name"),
-        PlatemapColumns("Well_Position", "Batch_Id", solvent="Solvent"),
-    )
+def experiment(sknas_experiment: Experiment) -> Experiment:
+    """The real SK-N-AS plate (see conftest)."""
+    return sknas_experiment
 
 
 def _profiles(experiment: Experiment, n_features: int = 3) -> pd.DataFrame:

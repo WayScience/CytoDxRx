@@ -130,50 +130,6 @@ def simulate_experiment(
     return Experiment(plate_format=plate_format, design=design)
 
 
-def write_simulated_experiment(
-    directory: str | Path,
-    planted: "PlantedArtifacts | None" = None,
-    seed: int = 0,
-) -> Path:
-    """Write a simulated experiment to files, ready for discover.
-
-    Parameters
-    ----------
-    directory : str or pathlib.Path
-        The folder to write into; it is created if needed.
-    planted : PlantedArtifacts, optional
-        The artifacts to plant; by default none.
-    seed : int, optional
-        The seed of the profiles.
-
-    Returns
-    -------
-    pathlib.Path
-        The experiment file. Next to it are ``barcode_platemap.csv``, the
-        platemaps in ``platemaps/`` and the profiles in ``profiles.parquet``.
-    """
-    directory = Path(directory)
-    (directory / "platemaps").mkdir(parents=True, exist_ok=True)
-    barcodes, platemaps = simulated_platemaps()
-    barcodes.to_csv(directory / "barcode_platemap.csv", index=False)
-    for name, platemap in platemaps.items():
-        platemap.to_csv(directory / "platemaps" / f"{name}.csv", index=False)
-    simulated = simulate_profiles(simulate_experiment(), planted, seed=seed)
-    simulated.profiles.to_parquet(directory / "profiles.parquet", index=False)
-    path = directory / "experiment.yaml"
-    path.write_text(
-        "cytodxrx_experiment: 1\n"
-        "plate_format: [8, 12]\n"
-        "barcode_file: barcode_platemap.csv\n"
-        "platemap_dir: platemaps\n"
-        "barcode_columns: {plate: plate, platemap: map}\n"
-        "platemap_columns: {well: well, compound: compound, solvent: solvent}\n"
-        "profiles: profiles.parquet\n"
-        "cell_count_column: Metadata_Cell_Count\n"
-    )
-    return path
-
-
 @dataclass(frozen=True)
 class PlantedArtifacts:
     """The size of each planted artifact; 0 plants nothing.
@@ -321,3 +277,47 @@ def simulate_profiles(
             "plate_scale": plate_scale,
         },
     )
+
+
+def write_simulated_experiment(
+    directory: str | Path,
+    planted: "PlantedArtifacts | None" = None,
+    seed: int = 0,
+) -> Path:
+    """Write a simulated experiment to files, ready for discover.
+
+    Parameters
+    ----------
+    directory : str or pathlib.Path
+        The folder to write into; it is created if needed.
+    planted : PlantedArtifacts, optional
+        The artifacts to plant; by default none.
+    seed : int, optional
+        The seed of the profiles.
+
+    Returns
+    -------
+    pathlib.Path
+        The experiment file. Next to it are ``barcode_platemap.csv``, the
+        platemaps in ``platemaps/`` and the profiles in ``profiles.parquet``.
+    """
+    directory = Path(directory)
+    (directory / "platemaps").mkdir(parents=True, exist_ok=True)
+    barcodes, platemaps = simulated_platemaps()
+    barcodes.to_csv(directory / "barcode_platemap.csv", index=False)
+    for name, platemap in platemaps.items():
+        platemap.to_csv(directory / "platemaps" / f"{name}.csv", index=False)
+    simulated = simulate_profiles(simulate_experiment(), planted, seed=seed)
+    simulated.profiles.to_parquet(directory / "profiles.parquet", index=False)
+    path = directory / "experiment.yaml"
+    path.write_text(
+        "cytodxrx_experiment: 1\n"
+        "plate_format: [8, 12]\n"
+        "barcode_file: barcode_platemap.csv\n"
+        "platemap_dir: platemaps\n"
+        "barcode_columns: {plate: plate, platemap: map}\n"
+        "platemap_columns: {well: well, compound: compound, solvent: solvent}\n"
+        "profiles: profiles.parquet\n"
+        "cell_count_column: Metadata_Cell_Count\n"
+    )
+    return path

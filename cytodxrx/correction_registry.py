@@ -24,12 +24,17 @@ CORRECTION_ORDER: tuple[str, ...] = (
 _REGISTRY: dict[str, type[Correction]] = {}
 
 
-def register_correction(correction_class: type[Correction]) -> type[Correction]:
+def _load_builtin_corrections() -> None:
+    """Import the modules of the built-in corrections, which register them."""
+    import cytodxrx.corrections  # noqa: F401, PLC0415
+
+
+def register_correction(correction_type: type[Correction]) -> type[Correction]:
     """Register a correction class under the name of its artifact.
 
     Parameters
     ----------
-    correction_class : type
+    correction_type : type
         A subclass of `cytodxrx.correction.Correction`.
 
     Returns
@@ -42,15 +47,15 @@ def register_correction(correction_class: type[Correction]) -> type[Correction]:
     ValueError
         If the artifact is not in `CORRECTION_ORDER` or is registered twice.
     """
-    name = correction_class.technical_artifact
+    name = correction_type.technical_artifact
     if name not in CORRECTION_ORDER:
         msg = f"{name!r} is not in the correction order {CORRECTION_ORDER}"
         raise ValueError(msg)
-    if name in _REGISTRY and _REGISTRY[name] is not correction_class:
+    if name in _REGISTRY and _REGISTRY[name] is not correction_type:
         msg = f"a correction for {name!r} is already registered"
         raise ValueError(msg)
-    _REGISTRY[name] = correction_class
-    return correction_class
+    _REGISTRY[name] = correction_type
+    return correction_type
 
 
 def correction_class(technical_artifact: str) -> type[Correction]:
@@ -104,8 +109,3 @@ def ordered(technical_artifacts: set[str] | list[str]) -> list[str]:
         )
         raise KeyError(msg)
     return [name for name in CORRECTION_ORDER if name in set(technical_artifacts)]
-
-
-def _load_builtin_corrections() -> None:
-    """Import the modules of the built-in corrections, which register them."""
-    import cytodxrx.corrections  # noqa: F401, PLC0415

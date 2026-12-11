@@ -14,12 +14,14 @@ from cytodxrx.apply_plan import (
     apply_correction_plan_to_parquet,
     write_provenance,
 )
+from cytodxrx.discover import discover_corrections
 from cytodxrx.experiment_file import read_experiment_file
 from cytodxrx.inspect_design import (
     describe_inspection,
     inspect_experiment,
     write_inspection,
 )
+from cytodxrx.profiles_io import read_profiles
 
 
 def _inspect(arguments: argparse.Namespace) -> int:
@@ -35,8 +37,6 @@ def _inspect(arguments: argparse.Namespace) -> int:
 
 def _discover(arguments: argparse.Namespace) -> int:
     """Run ``cytodxrx discover``: write the plan, tables and report, list entries."""
-    from cytodxrx.discover import discover_corrections  # noqa: PLC0415
-
     experiment_file = read_experiment_file(arguments.experiment_file)
     output_dir = arguments.output_dir or experiment_file.path.with_name("cytodxrx")
     result = discover_corrections(
@@ -62,8 +62,6 @@ def _discover(arguments: argparse.Namespace) -> int:
 
 def _apply(arguments: argparse.Namespace) -> int:
     """Run ``cytodxrx apply``: write the corrected profiles and their provenance."""
-    from cytodxrx.profiles_io import read_profiles  # noqa: PLC0415
-
     output = Path(arguments.output)
     inputs = [Path(path) for path in arguments.profiles]
     if (

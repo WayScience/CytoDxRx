@@ -362,44 +362,6 @@ def _find_platemap(directory: Path, name: str) -> Path:
     raise DesignError(msg)
 
 
-def read_experiment_design(
-    barcode_file: str | Path,
-    platemap_dir: str | Path,
-    format_spec: "int | tuple[int, int] | PlateFormat",
-    barcode_columns: BarcodeColumns,
-    columns: PlatemapColumns,
-) -> pd.DataFrame:
-    """Read the platemaps of an experiment and build its design table.
-
-    Parameters
-    ----------
-    barcode_file : str or pathlib.Path
-        The barcode-to-platemap table, a CSV file.
-    platemap_dir : str or pathlib.Path
-        The folder with the platemap CSV files.
-    format_spec : int or tuple of int or PlateFormat
-        The plate format; see `cytodxrx.plate.plate_format`.
-    barcode_columns : BarcodeColumns
-        The column names of the barcode table.
-    columns : PlatemapColumns
-        The column names of the platemaps.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The design table; see `build_experiment_design`.
-
-    Raises
-    ------
-    DesignError
-        If a platemap file is missing or the platemaps are not valid.
-    """
-    barcodes, platemaps = read_platemaps(barcode_file, platemap_dir, barcode_columns)
-    return build_experiment_design(
-        barcodes, platemaps, format_spec, barcode_columns, columns
-    )
-
-
 def read_platemaps(
     barcode_file: str | Path,
     platemap_dir: str | Path,
@@ -439,3 +401,41 @@ def read_platemaps(
         for name in barcodes[barcode_columns.platemap].dropna().map(str.strip).unique()
     }
     return barcodes, platemaps
+
+
+def read_experiment_design(
+    barcode_file: str | Path,
+    platemap_dir: str | Path,
+    format_spec: "int | tuple[int, int] | PlateFormat",
+    barcode_columns: BarcodeColumns,
+    columns: PlatemapColumns,
+) -> pd.DataFrame:
+    """Read the platemaps of an experiment and build its design table.
+
+    Parameters
+    ----------
+    barcode_file : str or pathlib.Path
+        The barcode-to-platemap table, a CSV file.
+    platemap_dir : str or pathlib.Path
+        The folder with the platemap CSV files.
+    format_spec : int or tuple of int or PlateFormat
+        The plate format; see `cytodxrx.plate.plate_format`.
+    barcode_columns : BarcodeColumns
+        The column names of the barcode table.
+    columns : PlatemapColumns
+        The column names of the platemaps.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The design table; see `build_experiment_design`.
+
+    Raises
+    ------
+    DesignError
+        If a platemap file is missing or the platemaps are not valid.
+    """
+    barcodes, platemaps = read_platemaps(barcode_file, platemap_dir, barcode_columns)
+    return build_experiment_design(
+        barcodes, platemaps, format_spec, barcode_columns, columns
+    )

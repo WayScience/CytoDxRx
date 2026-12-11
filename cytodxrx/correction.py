@@ -132,7 +132,7 @@ def build_correction_context(
         If a well of the profiles is not in the design, or the cell count column
         is missing.
     """
-    wells = [experiment.plate_format.normalize(str(w)) for w in profiles[WELL]]
+    wells = experiment.plate_format.normalize_all(profiles[WELL])
     keys = pd.DataFrame({PLATE: profiles[PLATE].to_numpy(), WELL: wells})
     design = experiment.design[
         [PLATE, WELL, ROLE, COMPOUND, "Metadata_Row", "Metadata_Column"]
@@ -213,35 +213,6 @@ class Evidence:
             A p-value of 1, so the artifact is never found.
         """
         return cls(0.0, 0.0, 1.0, 0, reason, tested=False)
-
-
-def permutation_evidence(
-    observed: float, null: np.ndarray, description: str
-) -> Evidence:
-    """Summarize a permutation test.
-
-    Parameters
-    ----------
-    observed : float
-        The observed statistic.
-    null : numpy.ndarray
-        The statistic under each permutation.
-    description : str
-        What the statistic measures.
-
-    Returns
-    -------
-    Evidence
-        The statistic, the null mean and the permutation p-value.
-    """
-    at_least = int((null >= observed - 1e-12 * max(1.0, abs(observed))).sum())
-    return Evidence(
-        statistic=float(observed),
-        null_mean=float(np.mean(null)) if len(null) else 0.0,
-        p_value=(1 + at_least) / (1 + len(null)),
-        n_permutations=len(null),
-        description=description,
-    )
 
 
 @dataclass

@@ -26,7 +26,7 @@ from scipy import stats
 
 from cytodxrx.design import COLUMN, COMPOUND, PLATE, ROLE, ROW, Role
 from cytodxrx.plate import PlateFormat, row_index
-from cytodxrx.plate_layout import find_plate_layouts
+from cytodxrx.plate_layout import first_plate_of_each_layout
 
 _DIGITS = re.compile(r"(\d+)")
 
@@ -42,9 +42,7 @@ def _natural_key(identifier: str) -> tuple:
 
 def _compound_wells_of_first_plates(experiment_design: pd.DataFrame) -> pd.DataFrame:
     """Return the compound wells of one plate per layout, with the layout number."""
-    plate_layouts = find_plate_layouts(experiment_design, "plate_layout")
-    first_plates = plate_layouts.drop_duplicates("plate_layout")
-    layout_by_plate = first_plates.set_index(PLATE)["plate_layout"]
+    layout_by_plate = first_plate_of_each_layout(experiment_design)
     wells = experiment_design[
         experiment_design[PLATE].isin(layout_by_plate.index)
         & (experiment_design[ROLE] == Role.COMPOUND.value)

@@ -33,6 +33,7 @@ from cytodxrx.inspect_design import (
     write_inspection,
 )
 from cytodxrx.profiles_io import read_profiles
+from cytodxrx.report import write_report
 
 CELL_COUNT_ASSUMPTIONS = {
     "none": [],
@@ -110,6 +111,14 @@ def _evidence_dict(evidence: Evidence) -> dict:
         "description": evidence.description,
         "tested": bool(evidence.tested),
     }
+
+
+def _relative(path: Path, start: Path) -> str:
+    """Return ``path`` relative to ``start`` if possible, else absolute."""
+    try:
+        return Path(path).resolve().relative_to(start.resolve()).as_posix()
+    except ValueError:
+        return Path(os.path.relpath(Path(path).resolve(), start.resolve())).as_posix()
 
 
 def discover_corrections(
@@ -240,15 +249,5 @@ def discover_corrections(
     write_correction_plan(plan, output_dir / "correction_plan.yaml")
     write_inspection(inspection, output_dir / "inspection.json")
     result = DiscoveryResult(plan, run, inspection, profiles, output_dir)
-    from cytodxrx.report import write_report  # noqa: PLC0415 - matplotlib is heavy
-
     write_report(result, output_dir / "report.html")
     return result
-
-
-def _relative(path: Path, start: Path) -> str:
-    """Return ``path`` relative to ``start`` if possible, else absolute."""
-    try:
-        return Path(path).resolve().relative_to(start.resolve()).as_posix()
-    except ValueError:
-        return Path(os.path.relpath(Path(path).resolve(), start.resolve())).as_posix()

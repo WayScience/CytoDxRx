@@ -3,18 +3,13 @@
 The expected grades are worked out by hand from the rules in the module.
 """
 
-from pathlib import Path
-
 import pandas as pd
+import pytest
+from conftest import CARDIAC, build_experiment
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from cytodxrx.design import (
-    BarcodeColumns,
-    PlatemapColumns,
-    build_experiment_design,
-    read_platemaps,
-)
+from cytodxrx.design import BarcodeColumns, PlatemapColumns, read_platemaps
 from cytodxrx.experiment import Experiment
 from cytodxrx.plate import PlateFormat
 from cytodxrx.position_effect_identifiability import (
@@ -31,7 +26,6 @@ BY_DESIGN = "by_design"
 UNDER_ASSUMPTION = "under_assumption"
 NOT_IDENTIFIABLE = "not_identifiable"
 PLATE = PlateFormat(n_rows=4, n_columns=6)
-CARDIAC = Path(__file__).parent / "data" / "cardiac"
 CARDIAC_PLATEMAP = "Target_Selective_Library_Screen_Plate_1_with_pathways"
 
 
@@ -41,9 +35,8 @@ def _experiment(*role_by_well_per_layout: dict[str, str]) -> Experiment:
     Compound wells get a compound named after the layout and the well, so each
     layout holds its own compounds at its own positions.
     """
-    platemaps = {}
-    for layout, role_by_well in enumerate(role_by_well_per_layout):
-        platemaps[f"m{layout}"] = pd.DataFrame(
+    platemaps = {
+        f"m{layout}": pd.DataFrame(
             {
                 "well": list(role_by_well),
                 "compound": [
@@ -53,17 +46,14 @@ def _experiment(*role_by_well_per_layout: dict[str, str]) -> Experiment:
                 "role": list(role_by_well.values()),
             }
         )
-    barcodes = pd.DataFrame(
-        {"plate": [f"P{i}" for i in range(len(platemaps))], "map": list(platemaps)}
-    )
-    design = build_experiment_design(
-        barcodes,
+        for layout, role_by_well in enumerate(role_by_well_per_layout)
+    }
+    return build_experiment(
         platemaps,
+        {f"P{layout}": name for layout, name in enumerate(platemaps)},
         PLATE,
-        BarcodeColumns("plate", "map"),
         PlatemapColumns("well", "compound", role="role"),
     )
-    return Experiment(plate_format=PLATE, design=design)
 
 
 def _grades(*role_by_well_per_layout: dict[str, str]) -> dict[str, str]:
@@ -127,28 +117,46 @@ def test_compounds_that_move_between_layouts_allow_their_columns() -> None:
     assert grades["row_effect"] == BY_DESIGN
 
 
-def test_a_control_in_a_compound_column_links_it_to_the_control_columns() -> None:
-    # Column 3 now also holds the control, so the control columns and the compound
-    # columns share the control: the control-to-interior offset is by design.
-    roles = _full_plate({2})
-    roles["A03"] = "control"
-    assert _grades(roles)["control_interior_offset"] == BY_DESIGN
-    assert _grades(_full_plate({2}))["control_column_offset"] == NOT_IDENTIFIABLE
+def _with_control(roles: dict[str, str], well: str) -> dict[str, str]:
+    return {**roles, well: "control"}
 
 
-def test_without_controls_one_layout_identifies_nothing() -> None:
-    assert set(_grades(_full_plate(set())).values()) == {NOT_IDENTIFIABLE}
-
-
-def test_a_plate_of_controls_has_no_interior_compounds() -> None:
-    grades = _grades(_full_plate(set(range(1, 7))))
-    assert grades.pop("control_interior_offset") == NOT_IDENTIFIABLE
-    assert grades.pop("tilt") == NOT_IDENTIFIABLE  # no compound columns to fit
-    assert set(grades.values()) == {BY_DESIGN}
-
-
-def test_a_single_well_has_nothing_to_compare() -> None:
-    assert set(_grades({"B02": "compound"}).values()) == {NOT_IDENTIFIABLE}
+@pytest.mark.parametrize(
+    ("roles", "expected"),
+    [
+        # one control column: no second control column to line it up with
+        (_full_plate({2}), {"control_column_offset": NOT_IDENTIFIABLE}),
+        # column 3 also holds the control, so the control column and the compound
+        # columns share it: the control-to-interior offset is by design
+        (
+            _with_control(_full_plate({2}), "A03"),
+            {"control_interior_offset": BY_DESIGN},
+        ),
+        # no controls and one layout: nothing can be compared without compounds
+        (_full_plate(set()), dict.fromkeys(POSITION_EFFECTS, NOT_IDENTIFIABLE)),
+        # only controls: everything by design except what needs compounds
+        (
+            _full_plate(set(range(1, 7))),
+            {
+                **dict.fromkeys(POSITION_EFFECTS, BY_DESIGN),
+                "control_interior_offset": NOT_IDENTIFIABLE,
+                "tilt": NOT_IDENTIFIABLE,
+            },
+        ),
+        # a single well: nothing to compare
+        ({"B02": "compound"}, dict.fromkeys(POSITION_EFFECTS, NOT_IDENTIFIABLE)),
+    ],
+    ids=[
+        "one control column",
+        "control among compounds",
+        "no controls",
+        "only controls",
+        "single well",
+    ],
+)
+def test_small_designs(roles: dict[str, str], expected: dict[str, str]) -> None:
+    grades = _grades(roles)
+    assert {artifact: grades[artifact] for artifact in expected} == expected
 
 
 def test_the_table_states_the_assumption_of_each_grade() -> None:
@@ -179,14 +187,6 @@ def test_the_weakest_grade_over_plate_layouts_is_kept() -> None:
         "edge": Identifiability.UNDER_ASSUMPTION,
         "tilt": Identifiability.BY_DESIGN,
     }
-
-
-def test_the_grades_are_the_three_of_the_correction_plan() -> None:
-    assert [grade.value for grade in Identifiability] == [
-        NOT_IDENTIFIABLE,
-        UNDER_ASSUMPTION,
-        BY_DESIGN,
-    ]
 
 
 def test_cardiac_controls_differ_in_cell_type() -> None:
@@ -289,14 +289,13 @@ def _validation_like_design() -> tuple[Experiment, dict[str, pd.DataFrame]]:
                 }
             )
     platemaps = {"m": pd.DataFrame(rows)}
-    design = build_experiment_design(
-        pd.DataFrame({"plate": ["P1"], "map": ["m"]}),
+    experiment = build_experiment(
         platemaps,
+        {"P1": "m"},
         96,
-        BarcodeColumns("plate", "map"),
         PlatemapColumns("well", "treatment", control_values=("DMSO",)),
     )
-    return Experiment(plate_format=PlateFormat(8, 12), design=design), platemaps
+    return experiment, platemaps
 
 
 def _grades_with_kinds(experiment: Experiment, kinds: dict) -> dict[str, str]:

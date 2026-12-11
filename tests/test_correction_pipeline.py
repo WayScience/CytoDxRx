@@ -22,7 +22,6 @@ from cytodxrx.correction import (
     build_correction_context,
 )
 from cytodxrx.correction_pipeline import found, run_corrections
-from cytodxrx.design import BarcodeColumns, PlatemapColumns
 from cytodxrx.exceptions import ExperimentError
 from cytodxrx.experiment import Experiment
 
@@ -77,14 +76,9 @@ def toy_registry(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture
-def experiment() -> Experiment:
-    return Experiment.from_files(
-        DATA / "barcode_platemap.csv",
-        DATA,
-        384,
-        BarcodeColumns("Plate_Barcode", "File_Name"),
-        PlatemapColumns("Well_Position", "Batch_Id", solvent="Solvent"),
-    )
+def experiment(sknas_experiment: Experiment) -> Experiment:
+    """The real SK-N-AS plate (see conftest)."""
+    return sknas_experiment
 
 
 def _profiles(experiment: Experiment) -> pd.DataFrame:

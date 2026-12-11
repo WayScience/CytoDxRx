@@ -29,6 +29,7 @@ from pathlib import Path
 
 import yaml
 
+from cytodxrx.config_checks import check_keys
 from cytodxrx.design import BarcodeColumns, PlatemapColumns
 from cytodxrx.plate import PlateFormat, plate_format
 
@@ -103,27 +104,6 @@ class ExperimentFile:
     cell_count_adjustment: str = "none"
 
 
-def _require_mapping(value: object, what: str) -> dict:
-    """Return ``value`` if it is a mapping, else raise an ExperimentFileError."""
-    if not isinstance(value, dict):
-        msg = f"{what} must be a mapping, got {value!r}"
-        raise ExperimentFileError(msg)
-    return value
-
-
-def _check_keys(table: dict, required: set[str], optional: set[str], what: str) -> None:
-    """Raise an ExperimentFileError for missing or unknown keys."""
-    missing = sorted(required - set(table))
-    unknown = sorted(set(table) - required - optional)
-    if missing:
-        msg = f"{what} is missing {missing}"
-        raise ExperimentFileError(msg)
-    if unknown:
-        known = sorted(required | optional)
-        msg = f"{what} has unknown keys {unknown}; the keys are {known}"
-        raise ExperimentFileError(msg)
-
-
 def _profile_paths(spec: object, base: Path) -> tuple[Path, ...]:
     """Turn the ``profiles`` entry (a file, a list or globs) into absolute paths."""
     if spec is None:
@@ -141,6 +121,27 @@ def _profile_paths(spec: object, base: Path) -> tuple[Path, ...]:
         else:
             paths.append(base / pattern)
     return tuple(paths)
+
+
+def _biology_columns(value: object) -> tuple[str, ...] | None:
+    """Return the biology columns; None when the experiment file leaves them out."""
+    if value == "unset" or value is None:
+        return None
+    if not isinstance(value, list):
+        msg = f"biology_columns must be a list of platemap columns, got {value!r}"
+        raise ExperimentFileError(msg)
+    return tuple(str(column) for column in value)
+
+
+def _cell_count_adjustment(value: object) -> str:
+    """Return the cell count mode, which must be one of the three."""
+    if value not in CELL_COUNT_ADJUSTMENTS:
+        msg = (
+            f"cell_count_adjustment must be one of {list(CELL_COUNT_ADJUSTMENTS)}, "
+            f"got {value!r}"
+        )
+        raise ExperimentFileError(msg)
+    return str(value)
 
 
 def read_experiment_file(path: str | Path) -> ExperimentFile:
@@ -163,8 +164,13 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
         has the wrong type.
     """
     path = Path(path).resolve()
-    contents = _require_mapping(yaml.safe_load(path.read_text()), str(path))
-    _check_keys(contents, _REQUIRED, _OPTIONAL, f"experiment file {path.name}")
+    contents = check_keys(
+        yaml.safe_load(path.read_text()),
+        _REQUIRED,
+        _OPTIONAL,
+        f"experiment file {path.name}",
+        ExperimentFileError,
+    )
     if contents["cytodxrx_experiment"] != FORMAT_VERSION:
         version = contents["cytodxrx_experiment"]
         msg = (
@@ -173,14 +179,19 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
         )
         raise ExperimentFileError(msg)
     base = path.parent
-    barcode_spec = _require_mapping(contents["barcode_columns"], "barcode_columns")
-    _check_keys(barcode_spec, {"plate", "platemap"}, set(), "barcode_columns")
-    platemap_spec = _require_mapping(contents["platemap_columns"], "platemap_columns")
-    _check_keys(
-        platemap_spec,
+    barcode_spec = check_keys(
+        contents["barcode_columns"],
+        {"plate", "platemap"},
+        set(),
+        "barcode_columns",
+        ExperimentFileError,
+    )
+    platemap_spec = check_keys(
+        contents["platemap_columns"],
         {"well", "compound"},
         {"solvent", "role", "control_values"},
         "platemap_columns",
+        ExperimentFileError,
     )
     format_spec = contents["plate_format"]
     if isinstance(format_spec, list):
@@ -215,24 +226,3 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
             contents.get("cell_count_adjustment") or "none"
         ),
     )
-
-
-def _cell_count_adjustment(value: object) -> str:
-    """Return the cell count mode, which must be one of the three."""
-    if value not in CELL_COUNT_ADJUSTMENTS:
-        msg = (
-            f"cell_count_adjustment must be one of {list(CELL_COUNT_ADJUSTMENTS)}, "
-            f"got {value!r}"
-        )
-        raise ExperimentFileError(msg)
-    return str(value)
-
-
-def _biology_columns(value: object) -> tuple[str, ...] | None:
-    """Return the biology columns; None when the experiment file leaves them out."""
-    if value == "unset" or value is None:
-        return None
-    if not isinstance(value, list):
-        msg = f"biology_columns must be a list of platemap columns, got {value!r}"
-        raise ExperimentFileError(msg)
-    return tuple(str(column) for column in value)

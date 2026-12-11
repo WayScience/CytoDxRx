@@ -3,56 +3,61 @@
 Expected values are worked out by hand in the comments.
 """
 
-from pathlib import Path
-
 import pandas as pd
 import pytest
+from conftest import CARDIAC, build_design
 
 from cytodxrx.compound_placement import (
     check_identifier_order_against_position,
     check_labels_against_position,
     labels_from_platemaps,
 )
-from cytodxrx.design import (
-    BarcodeColumns,
-    PlatemapColumns,
-    build_experiment_design,
-    read_platemaps,
-)
+from cytodxrx.design import BarcodeColumns, PlatemapColumns, read_platemaps
 from cytodxrx.plate import PlateFormat
-
-CARDIAC = Path(__file__).parent / "data" / "cardiac"
 
 
 def _design(compound_by_well: dict[str, str], shape: tuple[int, int]) -> pd.DataFrame:
+    """Two replicate plates of one platemap with one compound per listed well."""
     platemap = pd.DataFrame(
         {"well": list(compound_by_well), "compound": list(compound_by_well.values())}
     )
-    return build_experiment_design(
-        pd.DataFrame({"plate": ["P1", "P2"], "map": ["m", "m"]}),
+    return build_design(
         {"m": platemap},
+        {"P1": "m", "P2": "m"},
         shape,
-        BarcodeColumns("plate", "map"),
         PlatemapColumns("well", "compound"),
     )
 
 
-def test_identifiers_in_natural_order_along_the_rows() -> None:
-    # Natural order is X-1, X-2, X-9, X-10 (ranks 1 to 4), placed row by row, so the
-    # row-by-row correlation is 1. Column by column the positions rank 1, 3, 2, 4,
-    # so the differences are 0, 1, -1, 0 and rho = 1 - 6 * 2 / (4 * 15) = 0.8.
-    design = _design({"A01": "X-1", "A02": "X-2", "B01": "X-9", "B02": "X-10"}, (2, 2))
-    result = check_identifier_order_against_position(design, PlateFormat(2, 2))
+@pytest.mark.parametrize(
+    ("compound_by_well", "shape", "rho_rows", "rho_columns"),
+    [
+        # Natural order is X-1, X-2, X-9, X-10 (ranks 1 to 4), placed row by row,
+        # so the row-by-row correlation is 1. Column by column the positions rank
+        # 1, 3, 2, 4: differences 0, 1, -1, 0, so rho = 1 - 6 * 2 / (4 * 15) = 0.8.
+        (
+            {"A01": "X-1", "A02": "X-2", "B01": "X-9", "B02": "X-10"},
+            (2, 2),
+            1.0,
+            0.8,
+        ),
+        # Reversed along a single row: -1 both ways.
+        ({"A01": "X-3", "A02": "X-2", "A03": "X-1"}, (1, 3), -1.0, -1.0),
+    ],
+    ids=["natural order", "reversed"],
+)
+def test_identifier_order_against_position(
+    compound_by_well: dict[str, str],
+    shape: tuple[int, int],
+    rho_rows: float,
+    rho_columns: float,
+) -> None:
+    design = _design(compound_by_well, shape)
+    result = check_identifier_order_against_position(design, PlateFormat(*shape))
     assert result["Metadata_Plate_Layout"].tolist() == [1]
-    assert result["compound_wells"].tolist() == [4]
-    assert result["rho_row_by_row"].tolist() == pytest.approx([1.0])
-    assert result["rho_column_by_column"].tolist() == pytest.approx([0.8])
-
-
-def test_identifiers_in_reverse_order() -> None:
-    design = _design({"A01": "X-3", "A02": "X-2", "A03": "X-1"}, (1, 3))
-    result = check_identifier_order_against_position(design, PlateFormat(1, 3))
-    assert result["rho_row_by_row"].tolist() == pytest.approx([-1.0])
+    assert result["compound_wells"].tolist() == [len(compound_by_well)]
+    assert result["rho_row_by_row"].tolist() == pytest.approx([rho_rows])
+    assert result["rho_column_by_column"].tolist() == pytest.approx([rho_columns])
 
 
 def test_too_few_compounds_are_not_checked() -> None:

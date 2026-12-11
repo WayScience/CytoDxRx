@@ -8,8 +8,37 @@ cannot make a grouping look important.
 
 import numpy as np
 
-from cytodxrx.correction import Evidence, permutation_evidence
+from cytodxrx.correction import Evidence
 from cytodxrx.decision_rules import N_PERMUTATIONS, RANDOM_SEED
+
+
+def permutation_evidence(
+    observed: float, null: np.ndarray, description: str
+) -> Evidence:
+    """Summarize a permutation test.
+
+    Parameters
+    ----------
+    observed : float
+        The observed statistic.
+    null : numpy.ndarray
+        The statistic under each permutation.
+    description : str
+        What the statistic measures.
+
+    Returns
+    -------
+    Evidence
+        The statistic, the null mean and the permutation p-value.
+    """
+    at_least = int((null >= observed - 1e-12 * max(1.0, abs(observed))).sum())
+    return Evidence(
+        statistic=float(observed),
+        null_mean=float(np.mean(null)) if len(null) else 0.0,
+        p_value=(1 + at_least) / (1 + len(null)),
+        n_permutations=len(null),
+        description=description,
+    )
 
 
 def _between_group_share(

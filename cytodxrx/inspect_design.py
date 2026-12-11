@@ -31,6 +31,27 @@ from cytodxrx.position_effect_identifiability import (
 )
 
 
+def _read_experiment(
+    experiment_file: ExperimentFile,
+) -> tuple[dict[str, pd.DataFrame], Experiment]:
+    """Read the platemaps once, and build the experiment from them."""
+    barcodes, platemaps = read_platemaps(
+        experiment_file.barcode_file,
+        experiment_file.platemap_dir,
+        experiment_file.barcode_columns,
+    )
+    design = build_experiment_design(
+        barcodes,
+        platemaps,
+        experiment_file.plate_format,
+        experiment_file.barcode_columns,
+        experiment_file.platemap_columns,
+    )
+    return platemaps, Experiment(
+        plate_format=experiment_file.plate_format, design=design
+    )
+
+
 def experiment_from_file(experiment_file: ExperimentFile) -> Experiment:
     """Build the experiment that an experiment file describes.
 
@@ -45,19 +66,7 @@ def experiment_from_file(experiment_file: ExperimentFile) -> Experiment:
     cytodxrx.experiment.Experiment
         The plate format and the design table.
     """
-    barcodes, platemaps = read_platemaps(
-        experiment_file.barcode_file,
-        experiment_file.platemap_dir,
-        experiment_file.barcode_columns,
-    )
-    design = build_experiment_design(
-        barcodes,
-        platemaps,
-        experiment_file.plate_format,
-        experiment_file.barcode_columns,
-        experiment_file.platemap_columns,
-    )
-    return Experiment(plate_format=experiment_file.plate_format, design=design)
+    return _read_experiment(experiment_file)[1]
 
 
 def _records(table: pd.DataFrame) -> list[dict[str, Any]]:
@@ -93,12 +102,7 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
           experiment file names a label column.
     """
     columns = experiment_file.platemap_columns
-    _, platemaps = read_platemaps(
-        experiment_file.barcode_file,
-        experiment_file.platemap_dir,
-        experiment_file.barcode_columns,
-    )
-    experiment = experiment_from_file(experiment_file)
+    platemaps, experiment = _read_experiment(experiment_file)
     design = experiment.design
     plate_layouts = find_plate_layouts(design)
     replicate_counts = count_compound_replicates(design)
