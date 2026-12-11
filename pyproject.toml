@@ -34,6 +34,7 @@ dependencies = [
   # used for statistical tests
   "scipy>=1.11",
 ]
+scripts.cytodxrx = "cytodxrx.cli:main"
 
 [dependency-groups]
 dev = [
@@ -45,7 +46,6 @@ dev = [
   "pytest>=8.2,<10",
   # used for linting and formatting
   "ruff>=0.8",
-  "types-pyyaml>=6.0.12.20261206",
 ]
 docs = [
   # used for theming the docsite

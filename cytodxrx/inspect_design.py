@@ -1,0 +1,247 @@
+"""The inspect step: what the plate design can separate from biology.
+
+`inspect_experiment` reads the platemaps of an experiment, grades every position
+effect, and reports what can break the assumptions behind the grades.
+It needs no profiles.
+"""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from cytodxrx import __version__
+from cytodxrx.compound_placement import (
+    check_identifier_order_against_position,
+    check_labels_against_position,
+    labels_from_platemaps,
+)
+from cytodxrx.decision_rules import SIGNIFICANCE_LEVEL
+from cytodxrx.design import PLATE, build_experiment_design, read_platemaps
+from cytodxrx.experiment import Experiment
+from cytodxrx.experiment_file import ExperimentFile
+from cytodxrx.plate_layout import count_compound_replicates, find_plate_layouts
+from cytodxrx.position_effect_identifiability import (
+    control_wells_by_platemap,
+    find_control_well_differences,
+    grade_position_effect_identifiability,
+    weakest_grade_by_artifact,
+)
+
+
+def experiment_from_file(experiment_file: ExperimentFile) -> Experiment:
+    """Build the experiment that an experiment file describes.
+
+    Parameters
+    ----------
+    experiment_file : cytodxrx.experiment_file.ExperimentFile
+        The experiment file, as read by
+        `cytodxrx.experiment_file.read_experiment_file`.
+
+    Returns
+    -------
+    cytodxrx.experiment.Experiment
+        The plate format and the design table.
+    """
+    barcodes, platemaps = read_platemaps(
+        experiment_file.barcode_file,
+        experiment_file.platemap_dir,
+        experiment_file.barcode_columns,
+    )
+    design = build_experiment_design(
+        barcodes,
+        platemaps,
+        experiment_file.plate_format,
+        experiment_file.barcode_columns,
+        experiment_file.platemap_columns,
+    )
+    return Experiment(plate_format=experiment_file.plate_format, design=design)
+
+
+def _records(table: pd.DataFrame) -> list[dict[str, Any]]:
+    """Turn a table into JSON-ready records."""
+    return json.loads(table.to_json(orient="records"))
+
+
+def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
+    """Inspect the plate design of an experiment.
+
+    Parameters
+    ----------
+    experiment_file : cytodxrx.experiment_file.ExperimentFile
+        The experiment file, as read by
+        `cytodxrx.experiment_file.read_experiment_file`.
+
+    Returns
+    -------
+    dict
+        A summary that `json.dumps` can write, with the keys:
+
+        - ``cytodxrx_version`` and ``significance_level``.
+        - ``experiment``: the plate format and the numbers of plates, platemaps
+          and plate layouts.
+        - ``replicates``: how many compounds sit at one well position, and at
+          more than one.
+        - ``identifiability``: for each position effect, its weakest grade over
+          the plate layouts and what that grade assumes; ``by_plate_layout`` has
+          every grade.
+        - ``limitations``: the control wells that differ in a platemap column,
+          the plate layouts whose compounds follow their identifier order, and
+          the label test if the experiment file names a label column.
+    """
+    columns = experiment_file.platemap_columns
+    _, platemaps = read_platemaps(
+        experiment_file.barcode_file,
+        experiment_file.platemap_dir,
+        experiment_file.barcode_columns,
+    )
+    experiment = experiment_from_file(experiment_file)
+    design = experiment.design
+    plate_layouts = find_plate_layouts(design)
+    replicate_counts = count_compound_replicates(design)
+    grades = grade_position_effect_identifiability(experiment)
+    weakest = weakest_grade_by_artifact(grades)
+    assumption_of = grades.drop_duplicates(
+        ["Metadata_Technical_Artifact", "Metadata_Identifiability"]
+    ).set_index(["Metadata_Technical_Artifact", "Metadata_Identifiability"])[
+        "Metadata_Assumption"
+    ]
+    ignored = tuple(
+        name
+        for name in (columns.compound, columns.solvent, columns.role)
+        if name is not None
+    )
+    control_differences = find_control_well_differences(
+        platemaps, columns.well, control_wells_by_platemap(experiment), ignored
+    )
+    identifier_order = check_identifier_order_against_position(
+        design, experiment.plate_format
+    )
+    n_order_tests = max(1, 2 * len(identifier_order))
+    order_level = SIGNIFICANCE_LEVEL / n_order_tests
+    identifier_order["follows_identifier_order"] = (
+        identifier_order[["p_row_by_row", "p_column_by_column"]].min(axis=1)
+        < order_level
+    )
+    limitations: dict[str, Any] = {
+        "control_well_differences": _records(control_differences),
+        "identifier_order": {
+            "level_per_test": order_level,
+            "plate_layouts": _records(identifier_order),
+        },
+    }
+    if experiment_file.label_column is not None:
+        labels = labels_from_platemaps(
+            platemaps, columns.compound, experiment_file.label_column
+        )
+        label_test = check_labels_against_position(design, labels)
+        label_test["follows_position"] = label_test["p_value"] < SIGNIFICANCE_LEVEL / 2
+        limitations["labels"] = {
+            "label_column": experiment_file.label_column,
+            "level_per_test": SIGNIFICANCE_LEVEL / 2,
+            "tests": _records(label_test),
+        }
+    positions = replicate_counts["Metadata_Well_Position_Count"]
+    return {
+        "cytodxrx_version": __version__,
+        "significance_level": SIGNIFICANCE_LEVEL,
+        "experiment": {
+            "plate_format": [
+                experiment.plate_format.n_rows,
+                experiment.plate_format.n_columns,
+            ],
+            "plates": int(design[PLATE].nunique()),
+            "platemaps": int(design["Metadata_Platemap"].nunique()),
+            "plate_layouts": int(plate_layouts["Metadata_Plate_Layout"].nunique()),
+        },
+        "replicates": {
+            "compounds": len(replicate_counts),
+            "compounds_at_one_well_position": int((positions == 1).sum()),
+            "compounds_at_several_well_positions": int((positions > 1).sum()),
+        },
+        "identifiability": {
+            "weakest": [
+                {
+                    "technical_artifact": artifact,
+                    "identifiability": grade.value,
+                    "assumption": str(assumption_of.loc[(artifact, grade.value)]),
+                }
+                for artifact, grade in weakest.items()
+            ],
+            "by_plate_layout": _records(grades),
+        },
+        "limitations": limitations,
+    }
+
+
+def write_inspection(summary: dict[str, Any], path: str | Path) -> None:
+    """Write an inspection summary as indented JSON.
+
+    Parameters
+    ----------
+    summary : dict
+        The output of `inspect_experiment`.
+    path : str or pathlib.Path
+        The JSON file to write.
+    """
+    Path(path).write_text(json.dumps(summary, indent=2) + "\n")
+
+
+def describe_inspection(summary: dict[str, Any]) -> str:
+    """Describe an inspection summary in a few lines of text.
+
+    Parameters
+    ----------
+    summary : dict
+        The output of `inspect_experiment`.
+
+    Returns
+    -------
+    str
+        The plates and layouts, the weakest grade of each position effect, and the
+        number of limitations found.
+    """
+    experiment = summary["experiment"]
+    rows, columns = experiment["plate_format"]
+    replicates = summary["replicates"]
+    lines = [
+        f"{experiment['plates']} plates of {rows} x {columns} wells, "
+        f"{experiment['platemaps']} platemaps, "
+        f"{experiment['plate_layouts']} plate layouts",
+        f"{replicates['compounds']} compounds, "
+        f"{replicates['compounds_at_one_well_position']} at one well position",
+        "",
+        "position effect            grade",
+    ]
+    lines += [
+        f"{entry['technical_artifact']:<26} {entry['identifiability']}"
+        for entry in summary["identifiability"]["weakest"]
+    ]
+    limitations = summary["limitations"]
+    differing = {
+        entry["platemap_column"] for entry in limitations["control_well_differences"]
+    }
+    following = [
+        entry["Metadata_Plate_Layout"]
+        for entry in limitations["identifier_order"]["plate_layouts"]
+        if entry["follows_identifier_order"]
+    ]
+    lines += [
+        "",
+        "control wells differ in: " + (", ".join(sorted(differing)) or "nothing"),
+        "plate layouts in identifier order: "
+        + (", ".join(str(layout) for layout in following) or "none"),
+    ]
+    if "labels" in limitations:
+        label_summary = limitations["labels"]
+        flagged = [
+            test["position"]
+            for test in label_summary["tests"]
+            if test["follows_position"]
+        ]
+        lines.append(
+            f"{label_summary['label_column']} follows: "
+            + (", ".join(flagged) or "neither row nor column")
+        )
+    return "\n".join(lines) + "\n"
