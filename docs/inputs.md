@@ -61,9 +61,12 @@ platemap_columns:
 label_column: null                 # optional, a platemap column such as Pathway
 profiles: profiles/*.parquet       # needed by discover: a file, a list or a glob
 cell_count_column: null            # optional, a column of the profiles
+biology_columns: [cell_type]       # optional, platemap columns that are biology
 ```
 
 Unknown keys are an error, so a typo cannot silently change a run.
+`biology_columns` names the platemap columns that hold biology of interest besides the compound, such as a cell type; CytoDxRx never corrects a technical artifact that sits at the same positions as that biology (see [technical artifacts](artifacts.md)).
+Leave it out to let `inspect` infer it from the columns that differ among the control wells, or write `[]` for none.
 `cytodxrx inspect experiment.yaml` reads only the platemaps and writes `inspection.json`.
 
 ## The design table

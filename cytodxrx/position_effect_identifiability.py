@@ -1,58 +1,75 @@
-"""Whether each position effect can be separated from biology in a design.
+"""Whether each position effect can be corrected without removing biology.
 
-Each plate layout gets one grade for each technical artifact that depends on well
-position.
-The grade says whether the artifact can be told apart from **biology**.
-It does not say whether two artifacts can be told apart from each other.
+CytoDxRx corrects a technical artifact only if the plate design gives a way to
+estimate it that cannot also be the biology of interest.
+If the biology sits at the same positions as the technical factor, a correction
+could remove that biology, and the artifact is not corrected.
 
-Most artifacts are a difference between groups of wells, for example the outer
-ring against the interior.
-Only groups with a well in use (compound or control) are compared:
+Every position effect compares groups of well positions, for example the rows,
+or the outer ring against the interior.
+Two groups can be compared without biology in one of two ways:
 
-- **not identifiable**: fewer than two groups are in use.
-- **by design**: every group in use has a control well.
-  This assumes that all control wells hold the same biology;
-  `find_control_well_differences` reports platemap columns that say otherwise.
-- **under an assumption**: some group in use has only compound wells.
-  This assumes that compounds are placed independently of position;
-  `cytodxrx.compound_placement` tests that where it can.
+- **by design**: the same biology sits in both groups, so their difference is
+  technical. The same biology is the same control (the same control value or
+  solvent, on the same kind of cells) or the same compound (on the same kind of
+  cells).
+- **under an assumption**: both groups hold compounds on the same kind of cells,
+  and which compounds sit where changes between plate layouts, so compound
+  effects are not tied to positions. This assumes that compounds are placed
+  independently of what they do; `cytodxrx.compound_placement` looks for evidence
+  against it.
 
-The groups are:
+Groups that can be linked, directly or through other groups, form one estimable
+set. A position effect gets:
 
-========================== ==================================================
-technical artifact         groups
-========================== ==================================================
-``tilt``                   the rows, and the columns; the weaker grade of the
-                           two
-``row_parity``             odd rows and even rows
-``column_parity``          odd columns and even columns
-``edge``                   the outer ring and the interior
-``row_effect``             the rows
-``column_effect``          the columns
-``quadrant``               the four quadrants
-``local_spatial``          the single well positions
-========================== ==================================================
+- **by design** when the groups in use are all linked by the same biology;
+- **under an assumption** when they are all linked once compound placement is
+  counted;
+- **not identifiable** otherwise: some groups can only be compared through
+  biology that is fixed to them, such as a cell type that always sits in its own
+  columns, or compounds that always sit in other columns than the controls.
+  CytoDxRx does not correct these.
 
-Two artifacts compare columns that hold controls, and follow their own rules:
+What counts as biology depends on the hypothesis, which the platemap cannot tell.
+The compound is always biology. Other biology, the *kind of cells*, comes from the
+platemap columns that the analyst names (``biology_columns`` in the experiment
+file), such as a cell type; `biology_by_well` turns them into a kind for every
+well. When the analyst names none, inspect falls back to the columns that differ
+among the control wells (`find_control_well_differences`) and says so.
+Without such columns all wells are of one kind.
 
-- ``control_column_offset`` (the control columns differ from each other) is by
-  design when controls sit in two or more columns, and not identifiable otherwise.
-- ``control_interior_offset`` (the control columns differ from the interior of the
-  plate) is by design when controls also sit in a column that holds compounds,
-  under an assumption when the controls sit only in columns without compounds
-  (most compounds are assumed to have no effect, so the interior compound wells
-  stand in for controls), and not identifiable when there are no controls or no
-  compounds.
+The groups of each position effect are:
 
+=========================== ==================================================
+technical artifact          groups
+=========================== ==================================================
+``control_column_offset``   the columns that hold only controls (their control
+                            wells)
+``control_interior_offset`` the wells of those columns, against the wells of
+                            the compound columns
+``tilt``                    the rows (all wells), and the columns of the
+                            compound wells (the tilt corrects controls by row
+                            only); the weaker of the two
+``row_parity``              odd rows and even rows
+``column_parity``           odd columns and even columns
+``edge``                    the outer ring and the interior
+``row_effect``              the rows
+``column_effect``           the columns
+``quadrant``                the four quadrants
+``local_spatial``           the single well positions
+=========================== ==================================================
+
+The grades are for the whole experiment, over all plate layouts.
 Cell count is not graded here, because it does not depend on the design alone.
 """
 
 from collections.abc import Hashable, Mapping
+from dataclasses import dataclass
 from enum import StrEnum
 
 import pandas as pd
 
-from cytodxrx.design import COLUMN, PLATE, ROLE, ROW, WELL, Role
+from cytodxrx.design import COLUMN, COMPOUND, PLATE, ROLE, ROW, SOLVENT, WELL, Role
 from cytodxrx.experiment import Experiment
 from cytodxrx.plate import PlateFormat, row_index
 from cytodxrx.plate_layout import find_plate_layouts
@@ -82,10 +99,12 @@ POSITION_EFFECTS = (
 _STRENGTH = list(Identifiability).index
 _GROUPS_TO_COMPARE = 2
 
-CONTROLS_HOLD_THE_SAME_BIOLOGY = "control wells hold the same biology"
-COMPOUNDS_PLACED_INDEPENDENTLY = "compounds are placed independently of position"
-MOST_COMPOUNDS_HAVE_NO_EFFECT = (
-    "most compounds have no effect, so interior compound wells stand in for controls"
+SAME_BIOLOGY = (
+    "the same control or compound on the same kind of cells holds the same biology"
+)
+COMPOUNDS_PLACED_INDEPENDENTLY = (
+    "compounds are placed independently of position, and differently in each "
+    "plate layout"
 )
 
 
@@ -106,92 +125,151 @@ def weaker(first: Identifiability, second: Identifiability) -> Identifiability:
     return min(first, second, key=_STRENGTH)
 
 
-def _grade_groups(
-    group_of_each_well: list[Hashable], is_control_well: list[bool]
+@dataclass(frozen=True)
+class _Wells:
+    """The wells in use of one plate per plate layout, with their biology."""
+
+    layout: list[int]
+    row: list[int]
+    column: list[int]
+    is_control: list[bool]
+    biology: list[str]
+    """The same text for the same control or compound on the same kind of cells."""
+    kind: list[str]
+    """The kind of cells."""
+
+
+class _Links:
+    """Union-find over groups, to see which groups can be compared."""
+
+    def __init__(self, groups: set[Hashable]) -> None:
+        self.parent = {group: group for group in groups}
+
+    def find(self, group: Hashable) -> Hashable:
+        while self.parent[group] != group:
+            self.parent[group] = self.parent[self.parent[group]]
+            group = self.parent[group]
+        return group
+
+    def link(self, groups: set[Hashable]) -> None:
+        ordered = list(groups)
+        for group in ordered[1:]:
+            self.parent[self.find(group)] = self.find(ordered[0])
+
+    def connected(self) -> bool:
+        return len({self.find(group) for group in self.parent}) == 1
+
+
+def _grade(
+    wells: _Wells, group_of: list[Hashable], keep: list[bool]
 ) -> Identifiability:
-    """Grade a comparison between groups of the wells in use."""
-    groups_in_use = set(group_of_each_well)
-    if len(groups_in_use) < _GROUPS_TO_COMPARE:
+    """Grade a comparison of groups over the kept wells."""
+    kept = [i for i, k in enumerate(keep) if k]
+    groups = {group_of[i] for i in kept}
+    if len(groups) < _GROUPS_TO_COMPARE:
         return Identifiability.NOT_IDENTIFIABLE
-    groups_with_a_control = {
-        group
-        for group, is_control in zip(group_of_each_well, is_control_well, strict=True)
-        if is_control
-    }
-    if groups_in_use == groups_with_a_control:
+    links = _Links(groups)
+    by_biology: dict[str, set[Hashable]] = {}
+    for i in kept:
+        by_biology.setdefault(wells.biology[i], set()).add(group_of[i])
+    for linked in by_biology.values():
+        links.link(linked)
+    if links.connected():
         return Identifiability.BY_DESIGN
-    return Identifiability.UNDER_ASSUMPTION
+    # compounds on one kind of cells, placed differently across layouts
+    placements: dict[str, dict[int, set[tuple[Hashable, str]]]] = {}
+    for i in kept:
+        if not wells.is_control[i]:
+            placements.setdefault(wells.kind[i], {}).setdefault(
+                wells.layout[i], set()
+            ).add((group_of[i], wells.biology[i]))
+    for by_layout in placements.values():
+        if (
+            len(by_layout) >= _GROUPS_TO_COMPARE
+            and len({frozenset(placed) for placed in by_layout.values()})
+            >= _GROUPS_TO_COMPARE
+        ):
+            links.link({group for placed in by_layout.values() for group, _ in placed})
+    if links.connected():
+        return Identifiability.UNDER_ASSUMPTION
+    return Identifiability.NOT_IDENTIFIABLE
 
 
-def _grade_control_columns(
-    column_of_each_well: list[int], is_control_well: list[bool]
-) -> tuple[Identifiability, Identifiability]:
-    """Grade the control-column offset and the control-to-interior offset."""
-    control_columns = {
-        column
-        for column, is_control in zip(column_of_each_well, is_control_well, strict=True)
-        if is_control
-    }
+def _wells_in_use(
+    experiment: Experiment, kind_by_well: dict[tuple[str, str], str]
+) -> _Wells:
+    design = experiment.design
+    layouts = find_plate_layouts(design).set_index(PLATE).squeeze("columns")
+    first_plates = set(layouts.reset_index().drop_duplicates(layouts.name)[PLATE])
+    wells = design[
+        design[PLATE].isin(first_plates) & (design[ROLE] != Role.EMPTY.value)
+    ]
+    kinds = [
+        kind_by_well.get((platemap, well), "")
+        for platemap, well in zip(wells["Metadata_Platemap"], wells[WELL], strict=True)
+    ]
+    is_control = (wells[ROLE] == Role.CONTROL.value).tolist()
+    substance = [
+        f"control {compound if isinstance(compound, str) else solvent}"
+        if control
+        else f"compound {compound}"
+        for control, compound, solvent in zip(
+            is_control, wells[COMPOUND], wells[SOLVENT], strict=True
+        )
+    ]
+    return _Wells(
+        layout=wells[PLATE].map(layouts).astype(int).tolist(),
+        row=[row_index(label) for label in wells[ROW]],
+        column=[int(column) - 1 for column in wells[COLUMN]],
+        is_control=is_control,
+        biology=[f"{s} | {k}" for s, k in zip(substance, kinds, strict=True)],
+        kind=kinds,
+    )
+
+
+def _grade_all(wells: _Wells, plate_format: PlateFormat) -> dict[str, Identifiability]:
+    """Grade every position effect."""
+    n = len(wells.row)
+    everything = [True] * n
     compound_columns = {
-        column
-        for column, is_control in zip(column_of_each_well, is_control_well, strict=True)
-        if not is_control
+        c for c, ctl in zip(wells.column, wells.is_control, strict=True) if not ctl
     }
-    between_control_columns = (
-        Identifiability.BY_DESIGN
-        if len(control_columns) >= _GROUPS_TO_COMPARE
-        else Identifiability.NOT_IDENTIFIABLE
-    )
-    control_only_columns = control_columns - compound_columns
-    if not control_columns or not compound_columns:
-        against_interior = Identifiability.NOT_IDENTIFIABLE
-    elif control_columns & compound_columns and control_only_columns:
-        against_interior = Identifiability.BY_DESIGN
-    elif control_only_columns:
-        against_interior = Identifiability.UNDER_ASSUMPTION
-    else:
-        against_interior = Identifiability.NOT_IDENTIFIABLE
-    return between_control_columns, against_interior
+    control_columns = {
+        c for c, ctl in zip(wells.column, wells.is_control, strict=True) if ctl
+    }
+    control_only = control_columns - compound_columns
+    in_control_only = [c in control_only for c in wells.column]
+    last_row, last_column = plate_format.n_rows - 1, plate_format.n_columns - 1
+    positions = list(zip(wells.row, wells.column, strict=True))
 
+    def grade(
+        group_of: list[Hashable], keep: list[bool] = everything
+    ) -> Identifiability:
+        return _grade(wells, group_of, keep)
 
-def _grade_one_plate(
-    plate_wells: pd.DataFrame, plate_format: PlateFormat
-) -> dict[str, Identifiability]:
-    """Grade every position effect for the design of one plate."""
-    wells_in_use = plate_wells[plate_wells[ROLE] != Role.EMPTY.value]
-    rows = [row_index(label) for label in wells_in_use[ROW]]
-    columns = [column - 1 for column in wells_in_use[COLUMN]]
-    positions = list(zip(rows, columns, strict=True))
-    is_control_well = list(wells_in_use[ROLE] == Role.CONTROL.value)
-
-    def grade(group_of_each_well: list[Hashable]) -> Identifiability:
-        return _grade_groups(group_of_each_well, is_control_well)
-
-    last_row = plate_format.n_rows - 1
-    last_column = plate_format.n_columns - 1
-    control_column_offset, control_interior_offset = _grade_control_columns(
-        columns, is_control_well
-    )
+    against_interior = ["outer" if outer else "interior" for outer in in_control_only]
+    is_compound = [not ctl for ctl in wells.is_control]
     return {
-        "control_column_offset": control_column_offset,
-        "control_interior_offset": control_interior_offset,
-        "tilt": weaker(grade(rows), grade(columns)),
-        "row_parity": grade([row % 2 for row in rows]),
-        "column_parity": grade([column % 2 for column in columns]),
+        "control_column_offset": grade(wells.column, in_control_only),
+        "control_interior_offset": (
+            grade(against_interior)
+            if control_only and compound_columns
+            else Identifiability.NOT_IDENTIFIABLE
+        ),
+        "tilt": weaker(grade(wells.row), grade(wells.column, is_compound)),
+        "row_parity": grade([row % 2 for row in wells.row]),
+        "column_parity": grade([column % 2 for column in wells.column]),
         "edge": grade(
             [
                 row in (0, last_row) or column in (0, last_column)
                 for row, column in positions
             ]
         ),
-        "row_effect": grade(rows),
-        "column_effect": grade(columns),
+        "row_effect": grade(wells.row),
+        "column_effect": grade(wells.column),
         "quadrant": grade(
             [
-                (
-                    row < plate_format.n_rows / 2,
-                    column < plate_format.n_columns / 2,
-                )
+                (row < plate_format.n_rows / 2, column < plate_format.n_columns / 2)
                 for row, column in positions
             ]
         ),
@@ -199,25 +277,24 @@ def _grade_one_plate(
     }
 
 
-def _assumption(technical_artifact: str, grade: Identifiability) -> str:
+def _assumption(grade: Identifiability) -> str:
     """Return what a grade relies on, in words."""
-    if grade is Identifiability.NOT_IDENTIFIABLE:
-        return ""
     if grade is Identifiability.BY_DESIGN:
-        return CONTROLS_HOLD_THE_SAME_BIOLOGY
-    if technical_artifact == "control_interior_offset":
-        return MOST_COMPOUNDS_HAVE_NO_EFFECT
-    return COMPOUNDS_PLACED_INDEPENDENTLY
+        return SAME_BIOLOGY
+    if grade is Identifiability.UNDER_ASSUMPTION:
+        return COMPOUNDS_PLACED_INDEPENDENTLY
+    return ""
 
 
 def grade_position_effect_identifiability(
     experiment: Experiment,
-    plate_layout_column: str = "Metadata_Plate_Layout",
+    kind_by_well: dict[tuple[str, str], str] | None = None,
+    *,
     technical_artifact_column: str = "Metadata_Technical_Artifact",
     identifiability_column: str = "Metadata_Identifiability",
     assumption_column: str = "Metadata_Assumption",
 ) -> pd.DataFrame:
-    """Grade every position effect for every plate layout of an experiment.
+    """Grade every position effect of an experiment.
 
     The rules are described at the top of this module.
 
@@ -225,8 +302,9 @@ def grade_position_effect_identifiability(
     ----------
     experiment : cytodxrx.experiment.Experiment
         The plate format and the design table of the experiment.
-    plate_layout_column : str, optional
-        The name of the returned column of plate layout numbers.
+    kind_by_well : dict, optional
+        The kind of cells of each well, keyed on platemap name and canonical well
+        name, from `biology_by_well`; by default every well is of one kind.
     technical_artifact_column : str, optional
         The name of the returned column of technical artifact names.
     identifiability_column : str, optional
@@ -237,38 +315,27 @@ def grade_position_effect_identifiability(
     Returns
     -------
     pandas.DataFrame
-        One row per plate layout and technical artifact, in the order of
-        `POSITION_EFFECTS`, with the columns:
+        One row per technical artifact, in the order of `POSITION_EFFECTS`, with
+        the columns:
 
-        - ``plate_layout_column``: the number from
-          `cytodxrx.plate_layout.find_plate_layouts`.
         - ``technical_artifact_column``: the name, such as ``edge``.
         - ``identifiability_column``: ``by_design``, ``under_assumption`` or
           ``not_identifiable``.
         - ``assumption_column``: what the grade relies on; empty for
           ``not_identifiable``.
     """
-    plate_layouts = find_plate_layouts(experiment.design, plate_layout_column)
-    # Plates of one layout have the same roles, so the first one stands for all.
-    first_plates = plate_layouts.drop_duplicates(plate_layout_column)
-    graded_rows = []
-    for plate_name, layout_number in first_plates[
-        [PLATE, plate_layout_column]
-    ].itertuples(index=False):
-        plate_wells = experiment.design[experiment.design[PLATE] == plate_name]
-        grades = _grade_one_plate(plate_wells, experiment.plate_format)
-        graded_rows.extend(
+    wells = _wells_in_use(experiment, kind_by_well or {})
+    grades = _grade_all(wells, experiment.plate_format)
+    return pd.DataFrame(
+        [
             {
-                plate_layout_column: layout_number,
-                technical_artifact_column: technical_artifact,
-                identifiability_column: grades[technical_artifact].value,
-                assumption_column: _assumption(
-                    technical_artifact, grades[technical_artifact]
-                ),
+                technical_artifact_column: artifact,
+                identifiability_column: grades[artifact].value,
+                assumption_column: _assumption(grades[artifact]),
             }
-            for technical_artifact in POSITION_EFFECTS
-        )
-    return pd.DataFrame(graded_rows)
+            for artifact in POSITION_EFFECTS
+        ]
+    )
 
 
 def weakest_grade_by_artifact(
@@ -412,3 +479,39 @@ def control_wells_by_platemap(experiment: Experiment) -> dict[str, set[str]]:
         name: set(wells[WELL])
         for name, wells in controls.groupby("Metadata_Platemap", sort=False)
     }
+
+
+def biology_by_well(
+    platemaps: Mapping[str, pd.DataFrame],
+    well_column: str,
+    biology_columns: list[str],
+) -> dict[tuple[str, str], str]:
+    """Give every well a kind: its values in the platemap columns of biology.
+
+    Parameters
+    ----------
+    platemaps : mapping of str to pandas.DataFrame
+        The platemaps by name, with every column as read from the files.
+    well_column : str
+        The well name column of the platemaps.
+    biology_columns : list of str
+        The columns that record biology, such as the ``platemap_column`` values of
+        `find_control_well_differences`.
+
+    Returns
+    -------
+    dict of (str, str) to str
+        The kind of each well, keyed on platemap name and canonical well name,
+        such as ``cell_type=failing``; empty when there are no biology columns.
+    """
+    if not biology_columns:
+        return {}
+    kinds = {}
+    for name, platemap in platemaps.items():
+        present = [column for column in biology_columns if column in platemap.columns]
+        for _, row in platemap.iterrows():
+            kinds[(name, _canonical_well_name(row[well_column]))] = "; ".join(
+                f"{column}={'<blank>' if pd.isna(row[column]) else row[column]}"
+                for column in present
+            )
+    return kinds

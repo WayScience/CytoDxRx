@@ -23,6 +23,7 @@ from cytodxrx.experiment import Experiment
 from cytodxrx.experiment_file import ExperimentFile
 from cytodxrx.plate_layout import count_compound_replicates, find_plate_layouts
 from cytodxrx.position_effect_identifiability import (
+    biology_by_well,
     control_wells_by_platemap,
     find_control_well_differences,
     grade_position_effect_identifiability,
@@ -84,11 +85,12 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
         - ``replicates``: how many compounds sit at one well position, and at
           more than one.
         - ``identifiability``: for each position effect, its weakest grade over
-          the plate layouts and what that grade assumes; ``by_plate_layout`` has
-          every grade.
-        - ``limitations``: the control wells that differ in a platemap column,
-          the plate layouts whose compounds follow their identifier order, and
-          the label test if the experiment file names a label column.
+          the plate layouts and what that grade assumes.
+        - ``limitations``: the control wells that differ in a platemap column
+          (those columns, ``biology_columns``, divide the wells into kinds, and
+          the grades compare only wells of one kind), the plate layouts whose
+          compounds follow their identifier order, and the label test if the
+          experiment file names a label column.
     """
     columns = experiment_file.platemap_columns
     _, platemaps = read_platemaps(
@@ -100,13 +102,6 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
     design = experiment.design
     plate_layouts = find_plate_layouts(design)
     replicate_counts = count_compound_replicates(design)
-    grades = grade_position_effect_identifiability(experiment)
-    weakest = weakest_grade_by_artifact(grades)
-    assumption_of = grades.drop_duplicates(
-        ["Metadata_Technical_Artifact", "Metadata_Identifiability"]
-    ).set_index(["Metadata_Technical_Artifact", "Metadata_Identifiability"])[
-        "Metadata_Assumption"
-    ]
     ignored = tuple(
         name
         for name in (columns.compound, columns.solvent, columns.role)
@@ -115,6 +110,30 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
     control_differences = find_control_well_differences(
         platemaps, columns.well, control_wells_by_platemap(experiment), ignored
     )
+    if experiment_file.biology_columns is None:
+        biology_columns = sorted(set(control_differences["platemap_column"]))
+        biology_source = "inferred: the platemap columns that differ among controls"
+    else:
+        biology_columns = list(experiment_file.biology_columns)
+        biology_source = "named in the experiment file"
+    missing = sorted(
+        {
+            column
+            for column in biology_columns
+            if not any(column in platemap.columns for platemap in platemaps.values())
+        }
+    )
+    if missing:
+        msg = f"biology_columns {missing} are not columns of any platemap"
+        raise ValueError(msg)
+    kinds = biology_by_well(platemaps, columns.well, biology_columns)
+    grades = grade_position_effect_identifiability(experiment, kinds)
+    weakest = weakest_grade_by_artifact(grades)
+    assumption_of = grades.drop_duplicates(
+        ["Metadata_Technical_Artifact", "Metadata_Identifiability"]
+    ).set_index(["Metadata_Technical_Artifact", "Metadata_Identifiability"])[
+        "Metadata_Assumption"
+    ]
     identifier_order = check_identifier_order_against_position(
         design, experiment.plate_format
     )
@@ -126,6 +145,8 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
     )
     limitations: dict[str, Any] = {
         "control_well_differences": _records(control_differences),
+        "biology_columns": biology_columns,
+        "biology_columns_source": biology_source,
         "identifier_order": {
             "level_per_test": order_level,
             "plate_layouts": _records(identifier_order),
@@ -169,7 +190,6 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
                 }
                 for artifact, grade in weakest.items()
             ],
-            "by_plate_layout": _records(grades),
         },
         "limitations": limitations,
     }

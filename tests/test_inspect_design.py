@@ -97,9 +97,11 @@ def test_inspect_sknas(tmp_path: Path) -> None:
         for entry in summary["identifiability"]["weakest"]
     }
     assert grades["control_column_offset"] == "by_design"
-    assert grades["control_interior_offset"] == "under_assumption"
+    # one plate layout: each compound sits at one position, so comparisons that
+    # need the compounds are confounded with them
+    assert grades["control_interior_offset"] == "not_identifiable"
     assert grades["row_effect"] == "by_design"
-    assert grades["tilt"] == "under_assumption"
+    assert grades["tilt"] == "not_identifiable"
     assert summary["limitations"]["control_well_differences"] == []
     json.dumps(summary)
 
@@ -130,3 +132,28 @@ def test_the_command_line_writes_the_summary(
         in printed
     )
     assert json.loads(output.read_text())["experiment"]["plates"] == 2
+
+
+def test_biology_columns_named_in_the_experiment_file(tmp_path: Path) -> None:
+    named = CARDIAC_FILE + "biology_columns: [cell_type]\n"
+    summary = inspect_experiment(read_experiment_file(_write(tmp_path, named)))
+    limitations = summary["limitations"]
+    assert limitations["biology_columns"] == ["cell_type"]
+    assert limitations["biology_columns_source"] == "named in the experiment file"
+    inferred = inspect_experiment(read_experiment_file(_write(tmp_path, CARDIAC_FILE)))
+    assert inferred["limitations"]["biology_columns"] == [
+        "cell_type",
+        "heart_failure_type",
+        "heart_number",
+    ]
+    assert inferred["limitations"]["biology_columns_source"].startswith("inferred")
+    none = inspect_experiment(
+        read_experiment_file(_write(tmp_path, CARDIAC_FILE + "biology_columns: []\n"))
+    )
+    assert none["limitations"]["biology_columns"] == []
+
+
+def test_an_unknown_biology_column_is_an_error(tmp_path: Path) -> None:
+    text = CARDIAC_FILE + "biology_columns: [genotype]\n"
+    with pytest.raises(ValueError, match="not columns of any platemap"):
+        inspect_experiment(read_experiment_file(_write(tmp_path, text)))

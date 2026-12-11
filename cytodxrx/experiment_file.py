@@ -18,6 +18,7 @@ An experiment file is a small YAML file::
     label_column: null                 # optional, a platemap column such as Pathway
     profiles: profiles/*.parquet       # optional until discover: a file or a glob
     cell_count_column: null            # optional, a column of the profiles
+    biology_columns: [cell_type]       # optional, platemap columns that are biology
 
 Unknown keys are an error, so that a typo cannot silently change a run.
 """
@@ -40,7 +41,7 @@ _REQUIRED = {
     "barcode_columns",
     "platemap_columns",
 }
-_OPTIONAL = {"label_column", "profiles", "cell_count_column"}
+_OPTIONAL = {"label_column", "profiles", "cell_count_column", "biology_columns"}
 
 
 class ExperimentFileError(ValueError):
@@ -71,6 +72,10 @@ class ExperimentFile:
         The well-level profile files; empty if the file names none.
     cell_count_column : str or None
         A column of the profiles that holds the number of cells in each well.
+    biology_columns : tuple of str or None
+        Platemap columns that hold biology of interest besides the compound, such
+        as a cell type; None when the file does not say (inspect then infers them),
+        and empty when the analyst states there are none.
     """
 
     path: Path
@@ -82,6 +87,7 @@ class ExperimentFile:
     label_column: str | None
     profiles: tuple[Path, ...]
     cell_count_column: str | None
+    biology_columns: tuple[str, ...] | None = None
 
 
 def _require_mapping(value: object, what: str) -> dict:
@@ -188,4 +194,15 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
         label_column=contents.get("label_column"),
         profiles=_profile_paths(contents.get("profiles"), base),
         cell_count_column=contents.get("cell_count_column"),
+        biology_columns=_biology_columns(contents.get("biology_columns", "unset")),
     )
+
+
+def _biology_columns(value: object) -> tuple[str, ...] | None:
+    """Return the biology columns; None when the experiment file leaves them out."""
+    if value == "unset" or value is None:
+        return None
+    if not isinstance(value, list):
+        msg = f"biology_columns must be a list of platemap columns, got {value!r}"
+        raise ExperimentFileError(msg)
+    return tuple(str(column) for column in value)

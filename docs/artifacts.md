@@ -29,35 +29,40 @@ The first one is the cell count of the well, a proxy for confluence.
 
 ## Identifiability
 
-Whether a technical artifact can be separated from biology depends on how treatments are placed.
-Each technical artifact gets one of three grades for a given design:
+CytoDxRx corrects a technical artifact only if the plate design gives a way to estimate it that cannot also be the biology of interest.
+If that biology sits at the same positions as the technical factor, a correction could remove it, so the artifact is not corrected.
 
-- **by design**: the design separates it, for example control wells in two columns that should be identical.
-- **under an assumption**: it can be separated if an assumption holds, for example that compounds are placed independently of position.
-  The assumption is stated, and tested where it can be.
-- **not identifiable**: the design cannot separate it.
-  CytoDxRx says so instead of guessing.
+What counts as biology depends on the hypothesis, which the platemap cannot tell.
+The compound is always biology.
+Other biology, such as a cell type, is named in the experiment file (`biology_columns`).
+When the experiment file does not name any, `inspect` falls back to the platemap columns that differ among the control wells, and says that it did; `biology_columns: []` states that there are none.
 
-For example, if every compound sits at one position and its replicates share that position, the compound and the position are confounded within a plate layout.
-Replicate agreement is then partly agreement in position.
+Every position effect compares groups of well positions, such as the rows, or the outer ring against the interior.
+Two groups can be compared without biology in one of two ways:
 
-`inspect` grades every position effect for every plate layout.
-Most effects compare groups of wells, such as the outer ring against the interior, and the rules are:
+- **by design**: the same biology sits in both groups (the same control, or the same compound, on the same kind of cells), so their difference is technical;
+- **under an assumption**: both groups hold compounds on the same kind of cells, and which compounds sit where changes between plate layouts, so compound effects are not tied to positions.
+  This assumes that compounds are placed independently of what they do.
 
-- **not identifiable**: fewer than two groups have a well in use (compound or control).
-- **by design**: every group in use has a control well. This assumes that all control wells hold the same biology.
-- **under an assumption**: some group has only compound wells. This assumes that compounds are placed independently of position.
+Groups linked directly or through other groups can all be compared.
+A position effect is **by design** when all of its groups are linked by the same biology, **under an assumption** when they are linked once compound placement is counted, and **not identifiable** otherwise, for example when a cell type always sits in its own columns, or compounds always sit in other columns than the controls.
+CytoDxRx does not correct an artifact that is not identifiable, and a person cannot approve one.
 
-The control-column offset is by design when controls sit in two or more columns, and not identifiable otherwise.
-The control-to-interior offset is by design when controls also sit in a column with compounds, under the assumption that most compounds have no effect when the controls sit only in their own columns, and not identifiable without controls or compounds.
-An effect is graded for the experiment by its weakest plate layout.
+| Design                                                      | What follows                                                                                                                                                                              |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One plate layout, one compound per well                     | Each compound is tied to its position, so nothing that needs the compound wells can be separated; comparisons through the controls (for example rows, when controls sit in every row) can |
+| Several plate layouts with compounds at different positions | The compound columns can be compared under the assumption of independent placement                                                                                                        |
+| Controls only in their own columns                          | The control columns can never be compared with the compound columns: the control always sits there and the compounds never do (`control_interior_offset` is not identifiable)             |
+| Two cell types in their own control columns                 | The control columns cannot be lined up (`control_column_offset` is not identifiable)                                                                                                      |
+| A compound repeated across columns                          | Those columns are compared by design through it                                                                                                                                           |
 
-`inspect` also reports what can break an assumption, instead of changing the grade:
+The grades are for the whole experiment.
 
-- **Controls that differ.** A platemap column that takes more than one value among the control wells, such as a cell type, means the controls may not hold the same biology.
+`inspect` also reports what can weaken an assumption:
+
+- **Controls that differ.** A platemap column that takes more than one value among the control wells, such as a cell type.
   Columns that only repeat the position of a well are skipped.
 - **Compounds placed in library order.** Within each plate layout, the rank of a compound identifier (in natural order, so `X-9` comes before `X-10`) is correlated with the position of its well, row by row and column by column.
-  A correlation far from 0 means compounds that were registered together sit together, so placement may follow what they do.
 - **Labels that follow position.** When the compounds have labels, such as a pathway, a permutation test asks whether a label goes with a row or a column (labels are shuffled among the compound wells of each plate layout).
 
 These checks can find evidence against independent placement; they cannot show that placement is independent.
