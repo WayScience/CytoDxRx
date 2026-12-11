@@ -1,5 +1,6 @@
 ```{include} ../README.md
 ---
+start-after: </picture>
 relative-docs: docs/
 relative-images:
 ---

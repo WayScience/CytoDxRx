@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/with-text-for-dark-bg.svg">
+  <img alt="CytoDxRx" height="120" src="logo/with-text-for-light-bg.svg">
+</picture>
+
 # CytoDxRx
 
 Diagnose and correct technical artifacts in image-based profiles.
