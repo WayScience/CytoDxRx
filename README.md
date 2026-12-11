@@ -2,6 +2,8 @@
 
 Diagnose and correct technical artifacts in image-based profiles.
 
+![CytoDxRx inspects the plate design, discovers artifacts, has a person review each correction, and applies the approved ones](docs/overview.gif)
+
 A well's profile reflects where it sat on the plate and how many cells grew in it, not only what was in it.
 CytoDxRx finds these position and cell-count effects and corrects only those the plate design can separate from biology.
 It reports the rest.

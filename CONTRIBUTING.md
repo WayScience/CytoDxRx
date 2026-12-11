@@ -25,6 +25,9 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html
 
 # rerun the example notebook after changing the package (the docs show its outputs)
 uv run --group docs jupyter execute --inplace docs/examples/simulated_experiment.ipynb
+
+# redraw the README animation after changing the package (it shows a real run)
+uv run python docs/make_overview_gif.py
 ```
 
 ## Conventions
