@@ -56,6 +56,11 @@ An effect is graded for the experiment by its weakest plate layout.
 
 - **Controls that differ.** A platemap column that takes more than one value among the control wells, such as a cell type, means the controls may not hold the same biology.
   Columns that only repeat the position of a well are skipped.
+- **Compounds placed in library order.** Within each plate layout, the rank of a compound identifier (in natural order, so `X-9` comes before `X-10`) is correlated with the position of its well, row by row and column by column.
+  A correlation far from 0 means compounds that were registered together sit together, so placement may follow what they do.
+- **Labels that follow position.** When the compounds have labels, such as a pathway, a permutation test asks whether a label goes with a row or a column (labels are shuffled among the compound wells of each plate layout).
+
+These checks can find evidence against independent placement; they cannot show that placement is independent.
 
 ## Fitting several technical artifacts
 
