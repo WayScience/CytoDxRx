@@ -188,6 +188,12 @@ def _header(result: "DiscoveryResult") -> list[str]:
         f"{plan.experiment['features']} features. A test finds an artifact when its "
         f"p-value is below {rules['significance_level']} "
         f"({rules['n_permutations']} permutations).</p>",
+        "<p>Cell count adjustment: "
+        f"<strong>{html.escape(rules.get('cell_count_adjustment', 'none'))}</strong>. "
+        "Adjusting for cell count is off by default, because a compound's effect on "
+        "cell number is often its biology; turn it on with "
+        "<code>cell_count_adjustment</code> in the experiment file, knowing its "
+        "flaws (see the cell_count section).</p>",
         "<p>Approve or reject each entry by changing its <code>status</code> in "
         "<code>correction_plan.yaml</code>, then run <code>cytodxrx apply</code>.</p>",
         "<h2>Entries</h2>",

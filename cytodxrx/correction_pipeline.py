@@ -7,7 +7,7 @@ it is applied to those values (so the next correction sees its effect) only when
 it is found and its design allows it, or when the caller forces it.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -223,7 +223,7 @@ class _PlateScaledUnits:
         return mask
 
 
-def run_corrections(  # noqa: PLR0913 - two keyword-only options
+def run_corrections(  # noqa: PLR0913 - three keyword-only options
     profiles: pd.DataFrame,
     experiment: Experiment,
     features: list[str],
@@ -231,6 +231,7 @@ def run_corrections(  # noqa: PLR0913 - two keyword-only options
     *,
     cell_count_column: str | None = None,
     apply_when: Callable[[str, Evidence], bool] | None = None,
+    correction_options: Mapping[str, Mapping[str, object]] | None = None,
 ) -> CorrectionRun:
     """Detect and fit corrections in their fixed order.
 
@@ -250,6 +251,9 @@ def run_corrections(  # noqa: PLR0913 - two keyword-only options
     apply_when : callable, optional
         Takes an artifact and its evidence and says whether to apply its
         correction before the next one is fitted; by default when `found`.
+    correction_options : mapping, optional
+        Keyword arguments for the correction class of an artifact, such as
+        ``{"cell_count": {"mode": "technical"}}``.
 
     Returns
     -------
@@ -271,7 +275,8 @@ def run_corrections(  # noqa: PLR0913 - two keyword-only options
     applied: list[str] = []
     results: list[ArtifactResult] = []
     for name in ordered(technical_artifacts):
-        correction = correction_class(name)()
+        options = (correction_options or {}).get(name, {})
+        correction = correction_class(name)(**options)
         is_scaled = correction.units == PLATE_SCALED_UNITS
         if is_scaled:
             # the scale is fitted once, on the values left by the corrections so

@@ -112,7 +112,10 @@ def test_after_the_corrections_the_tilt_is_no_longer_found() -> None:
 
 
 def test_the_cell_count_slopes_are_recovered() -> None:
-    simulated, run = _run(PlantedArtifacts(cell_count=1.0))
+    simulated, run = _run(
+        PlantedArtifacts(cell_count=1.0),
+        correction_options={"cell_count": {"mode": "observed"}},
+    )
     slopes = run.result("cell_count").parameters["slopes"]["slope"].to_numpy()
     assert np.corrcoef(slopes, simulated.truth["slope"])[0, 1] > 0.9
 
@@ -125,3 +128,35 @@ def test_after_alignment_the_control_columns_agree() -> None:
         corrected, EXPERIMENT, simulated.features, ["control_column_offset"]
     )
     assert not found(rerun.result("control_column_offset").evidence)
+
+
+def test_technical_mode_adjusts_by_position_not_by_a_well_s_own_count() -> None:
+    # In technical mode a well's adjustment comes from the count its plate and
+    # position predict. Making one compound well toxic (one cell) changes the
+    # map only through that one well's vote among all wells at its position, so
+    # its own adjustment barely moves; in observed mode it is pushed to the
+    # plate's lowest clipped count.
+    simulated = simulate_profiles(EXPERIMENT, PlantedArtifacts(cell_count=1.0), seed=1)
+    toxic = simulated.profiles.copy()
+    compound_rows = np.where(toxic["Metadata_Well"] == "D06")[0]
+    toxic.loc[toxic.index[compound_rows[0]], "Metadata_Cell_Count"] = 1.0
+
+    def shift_of_toxic_well(profiles, mode):  # noqa: ANN001
+        run = run_corrections(
+            profiles,
+            EXPERIMENT,
+            simulated.features,
+            ["cell_count"],
+            cell_count_column="Metadata_Cell_Count",
+            apply_when=lambda _name, _evidence: True,
+            correction_options={"cell_count": {"mode": mode}},
+        )
+        return run.result("cell_count").shift[compound_rows[0]]
+
+    before = shift_of_toxic_well(simulated.profiles, "technical")
+    after = shift_of_toxic_well(toxic, "technical")
+    observed_before = shift_of_toxic_well(simulated.profiles, "observed")
+    observed_after = shift_of_toxic_well(toxic, "observed")
+    technical_change = np.linalg.norm(after - before)
+    observed_change = np.linalg.norm(observed_after - observed_before)
+    assert technical_change < 0.1 * observed_change

@@ -18,6 +18,7 @@ An experiment file is a small YAML file::
     label_column: null                 # optional, a platemap column such as Pathway
     profiles: profiles/*.parquet       # optional until discover: a file or a glob
     cell_count_column: null            # optional, a column of the profiles
+    cell_count_adjustment: none        # optional: none (default), technical, observed
     biology_columns: [cell_type]       # optional, platemap columns that are biology
 
 Unknown keys are an error, so that a typo cannot silently change a run.
@@ -41,7 +42,14 @@ _REQUIRED = {
     "barcode_columns",
     "platemap_columns",
 }
-_OPTIONAL = {"label_column", "profiles", "cell_count_column", "biology_columns"}
+_OPTIONAL = {
+    "label_column",
+    "profiles",
+    "cell_count_column",
+    "cell_count_adjustment",
+    "biology_columns",
+}
+CELL_COUNT_ADJUSTMENTS = ("none", "technical", "observed")
 
 
 class ExperimentFileError(ValueError):
@@ -72,6 +80,10 @@ class ExperimentFile:
         The well-level profile files; empty if the file names none.
     cell_count_column : str or None
         A column of the profiles that holds the number of cells in each well.
+    cell_count_adjustment : str
+        ``none`` (the default: the cell count is tested and reported, not
+        adjusted), ``technical`` or ``observed``; see
+        `cytodxrx.corrections.cell_count`.
     biology_columns : tuple of str or None
         Platemap columns that hold biology of interest besides the compound, such
         as a cell type; None when the file does not say (inspect then infers them),
@@ -88,6 +100,7 @@ class ExperimentFile:
     profiles: tuple[Path, ...]
     cell_count_column: str | None
     biology_columns: tuple[str, ...] | None = None
+    cell_count_adjustment: str = "none"
 
 
 def _require_mapping(value: object, what: str) -> dict:
@@ -198,7 +211,21 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
         profiles=_profile_paths(contents.get("profiles"), base),
         cell_count_column=contents.get("cell_count_column"),
         biology_columns=_biology_columns(contents.get("biology_columns", "unset")),
+        cell_count_adjustment=_cell_count_adjustment(
+            contents.get("cell_count_adjustment") or "none"
+        ),
     )
+
+
+def _cell_count_adjustment(value: object) -> str:
+    """Return the cell count mode, which must be one of the three."""
+    if value not in CELL_COUNT_ADJUSTMENTS:
+        msg = (
+            f"cell_count_adjustment must be one of {list(CELL_COUNT_ADJUSTMENTS)}, "
+            f"got {value!r}"
+        )
+        raise ExperimentFileError(msg)
+    return str(value)
 
 
 def _biology_columns(value: object) -> tuple[str, ...] | None:

@@ -49,7 +49,12 @@ def test_discover_writes_the_plan_tables_and_report(discovered: Path) -> None:
         "tilt",
     ]
     status = {e.technical_artifact: e.status for e in plan.entries}
-    assert status["cell_count"] == "proposed"
+    # by default the cell count is tested and reported, never adjusted
+    assert status["cell_count"] == "rejected"
+    cell_count = plan.entries[2]
+    assert cell_count.found
+    assert cell_count.correction_table is None
+    assert any("not adjusted" in note for note in cell_count.notes)
     assert status["tilt"] == "proposed"
     assert status["control_interior_offset"] == "rejected"
     tilt = plan.entries[-1]
@@ -209,3 +214,17 @@ def test_the_command_line_runs_discover_and_apply(
     assert list(corrected.columns) == list(original.columns)
     assert not np.allclose(corrected["f00"], original["f00"])
     assert (tmp_path / "corrected.csv.provenance.json").exists()
+
+
+def test_a_cell_count_mode_must_be_chosen_to_adjust_it(tmp_path: Path) -> None:
+    experiment = write_simulated_experiment(
+        tmp_path, PlantedArtifacts(cell_count=1.0), seed=1
+    )
+    experiment.write_text(experiment.read_text() + "cell_count_adjustment: technical\n")
+    result = discover_corrections(read_experiment_file(experiment), tmp_path / "out")
+    entry = result.plan.entries[2]
+    assert entry.technical_artifact == "cell_count"
+    assert entry.status == "proposed"
+    assert entry.assumptions[0].startswith("the cell count that a well's plate")
+    assert any("overlaps with the tilt" in note for note in entry.notes)
+    assert result.plan.decision_rules["cell_count_adjustment"] == "technical"

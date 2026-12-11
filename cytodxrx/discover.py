@@ -34,11 +34,17 @@ from cytodxrx.inspect_design import (
 )
 from cytodxrx.profiles_io import read_profiles
 
-CELL_COUNT_GRADE = "under_assumption"
-CELL_COUNT_ASSUMPTION = (
-    "the cell count of a compound well is not part of the effect of interest, and "
-    "the slopes fitted on control wells apply to compound wells"
-)
+CELL_COUNT_ASSUMPTIONS = {
+    "none": [],
+    "technical": [
+        "the cell count that a well's plate and position predict is technical, and "
+        "the slopes fitted on control wells apply to every well"
+    ],
+    "observed": [
+        "a compound's effect on cell number is not biology of interest, and the "
+        "slopes fitted on control wells apply to every well"
+    ],
+}
 
 
 @dataclass
@@ -66,8 +72,16 @@ class DiscoveryResult:
     output_dir: Path
 
 
-def _grades(inspection: dict) -> dict[str, tuple[str, list[str]]]:
-    """Return the grade and assumptions of each correctable artifact."""
+def _grades(
+    inspection: dict, cell_count_adjustment: str
+) -> dict[str, tuple[str, list[str]]]:
+    """Return the grade and assumptions of each correctable artifact.
+
+    The cell count is graded like the tilt in ``technical`` mode, since it rests
+    on the same comparison of positions; in ``observed`` mode it is under an
+    assumption that the analyst accepts by choosing that mode; in ``none`` mode it
+    takes the tilt's grade too, but is never fitted.
+    """
     grades = {
         entry["technical_artifact"]: (
             entry["identifiability"],
@@ -75,7 +89,14 @@ def _grades(inspection: dict) -> dict[str, tuple[str, list[str]]]:
         )
         for entry in inspection["identifiability"]["weakest"]
     }
-    grades["cell_count"] = (CELL_COUNT_GRADE, [CELL_COUNT_ASSUMPTION])
+    if cell_count_adjustment == "observed":
+        cell_count_grade = "under_assumption"
+    else:
+        cell_count_grade = grades["tilt"][0]
+    grades["cell_count"] = (
+        cell_count_grade,
+        CELL_COUNT_ASSUMPTIONS[cell_count_adjustment],
+    )
     return grades
 
 
@@ -135,7 +156,8 @@ def discover_corrections(
     count_column = experiment_file.cell_count_column
     features = [feature for feature in features if feature != count_column]
     inspection = inspect_experiment(experiment_file)
-    grades = _grades(inspection)
+    cell_count_adjustment = experiment_file.cell_count_adjustment
+    grades = _grades(inspection, cell_count_adjustment)
 
     artifacts = [name for name in CORRECTION_ORDER if name not in exclude]
     skipped_notes: dict[str, str] = {}
@@ -157,6 +179,7 @@ def discover_corrections(
         artifacts,
         cell_count_column=count_column,
         apply_when=apply_when,
+        correction_options={"cell_count": {"mode": cell_count_adjustment}},
     )
 
     entries = []
@@ -209,6 +232,7 @@ def discover_corrections(
         decision_rules={
             "significance_level": SIGNIFICANCE_LEVEL,
             "n_permutations": N_PERMUTATIONS,
+            "cell_count_adjustment": cell_count_adjustment,
             "skipped": skipped_notes,
         },
         entries=entries,

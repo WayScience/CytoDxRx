@@ -92,7 +92,7 @@ def test_cell_count_slope_and_effect() -> None:
         cell_count=[e, e**2, e**3, e, e**2, e**3],
     )
     values = np.array([[-2.0], [0.0], [2.0], [5.0], [5.0], [5.0]])
-    fitted = CellCountAdjustment().fit(values, context)
+    fitted = CellCountAdjustment(mode="observed").fit(values, context)
     assert fitted.parameters["slopes"]["slope"].tolist() == pytest.approx([2.0])
     assert fitted.shift[:, 0] == pytest.approx([1.8, 0.0, -1.8, 1.8, 0.0, -1.8])
 
@@ -105,9 +105,11 @@ def test_wells_without_a_count_are_not_corrected() -> None:
         [2, 2, 2, 5],
         cell_count=[e, e**2, e**3, np.nan],
     )
-    fitted = CellCountAdjustment().fit(np.array([[-2.0], [0.0], [2.0], [7.0]]), context)
+    fitted = CellCountAdjustment(mode="observed").fit(
+        np.array([[-2.0], [0.0], [2.0], [7.0]]), context
+    )
     assert fitted.shift[3, 0] == 0.0
-    assert "1 wells have no cell count" in fitted.notes[0]
+    assert any("1 wells have no cell count" in note for note in fitted.notes)
 
 
 def test_additive_data_give_back_their_row_and_column_differences() -> None:
@@ -155,3 +157,14 @@ def test_a_shrunk_amplitude_lies_between_its_own_and_the_shared_value(
     own = amplitudes[0][0]
     shrunk = shrink_amplitude(amplitudes, 0)
     assert min(own, shared) - 1e-9 <= shrunk <= max(own, shared) + 1e-9
+
+
+def test_by_default_the_cell_count_is_not_adjusted() -> None:
+    e = np.e
+    context = _context(
+        ["P"] * 3, ["control"] * 3, [2, 2, 2], cell_count=[e, e**2, e**3]
+    )
+    with pytest.raises(ValueError, match="not adjusted"):
+        CellCountAdjustment().fit(np.zeros((3, 1)), context)
+    with pytest.raises(ValueError, match="not one of"):
+        CellCountAdjustment(mode="sometimes")

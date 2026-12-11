@@ -15,6 +15,7 @@ experiment:
 decision_rules:
   significance_level: 0.01
   n_permutations: 199
+  cell_count_adjustment: none         # from the experiment file
   skipped: {}                         # artifacts not tested, and why
 entries:
   - technical_artifact: tilt

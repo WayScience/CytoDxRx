@@ -61,6 +61,7 @@ platemap_columns:
 label_column: null                 # optional, a platemap column such as Pathway
 profiles: profiles/*.parquet       # needed by discover: a file, a list or a glob
 cell_count_column: null            # optional, a column of the profiles
+cell_count_adjustment: none        # optional: none (default), technical or observed
 biology_columns: [cell_type]       # optional, platemap columns that are biology
 ```
 
