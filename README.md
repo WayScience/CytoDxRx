@@ -15,7 +15,7 @@ Which technical artifacts are present in an experiment, and which can be separat
 Profiles whose differences reflect what was applied to the wells rather than where the wells were.
 A report that says what was found, what was corrected and what could not be separated from biology.
 
-## What it will do
+## What it does
 
 CytoDxRx follows a human-in-the-loop workflow:
 
@@ -26,7 +26,18 @@ CytoDxRx follows a human-in-the-loop workflow:
 
 Detection and fitting use well-level profiles.
 Corrections are constants per well and feature, so the same numbers apply to every cell in a well.
-The package currently reports only its version.
+
+It corrects four technical artifacts: an offset between control columns, an offset between the control columns and the interior of the plate, the effect of the number of cells in a well, and a row-plus-column tilt with one amplitude per plate layout.
+It reproduces the corrections of the pccma neuroblastoma pipeline from the same data.
+
+```bash
+cytodxrx inspect experiment.yaml
+cytodxrx discover experiment.yaml --output-dir out
+# read out/report.html, approve entries in out/correction_plan.yaml
+cytodxrx apply out/correction_plan.yaml profiles.parquet --output corrected.parquet
+```
+
+See the tutorial in the docs for a run on a simulated experiment.
 
 ## What it expects
 
