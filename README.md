@@ -6,6 +6,9 @@ A well's profile reflects where it sat on the plate and how many cells grew in i
 CytoDxRx finds these position and cell-count effects and corrects only those the plate design can separate from biology.
 It reports the rest.
 
+Corrections are fitted on well-level profiles and applied to **well-level or single-cell profiles**.
+Each correction is one shift per well and feature, so every cell of a well gets the same shift, and the median of the corrected cells equals the corrected well profile.
+
 ## Install
 
 ```bash
@@ -19,9 +22,9 @@ uv sync
 Four steps, with a person in the loop:
 
 1. **inspect**: what can the plate design separate from biology?
-1. **discover**: test for each artifact, fit corrections, write a plan and a report.
+1. **discover**: test for each artifact on the well-level profiles, fit corrections, write a plan and a report.
 1. **review**: a person approves or rejects each correction in the plan.
-1. **apply**: add the approved corrections to well or single-cell profiles.
+1. **apply**: add the approved corrections to well-level profiles, single-cell profiles, or both.
 
 ## Toy example
 
@@ -97,8 +100,17 @@ result = discover_corrections(experiment, "demo/out")
 # keep their columns and original units, and the provenance lists what was applied.
 from cytodxrx.apply_plan import apply_correction_plan
 
-corrected, provenance = apply_correction_plan(
+# 4a. Well-level profiles, the ones discover was fitted on.
+corrected_wells, provenance = apply_correction_plan(
     "demo/out/correction_plan.yaml", result.profiles
+)
+
+# 4b. Single-cell profiles: the same plan, keyed on Metadata_Plate and
+# Metadata_Well. The simulation has no single cells, so here every well stands in
+# for three cells; each cell gets its well's shift.
+cells = result.profiles.loc[result.profiles.index.repeat(3)]
+corrected_cells, provenance = apply_correction_plan(
+    "demo/out/correction_plan.yaml", cells
 )
 ```
 
@@ -110,6 +122,10 @@ From the command line:
 cytodxrx inspect demo/experiment.yaml
 cytodxrx discover demo/experiment.yaml --output-dir demo/out
 cytodxrx apply demo/out/correction_plan.yaml demo/profiles.parquet --output demo/corrected.parquet
+
+# single cells: the same command; a parquet file is read and written in batches,
+# so a file larger than memory works
+cytodxrx apply demo/out/correction_plan.yaml cells.parquet --output cells_corrected.parquet
 ```
 
 The [example notebook](docs/examples/simulated_experiment.ipynb) walks through each step.
