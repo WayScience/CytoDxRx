@@ -14,7 +14,11 @@ The plate-scaled corrections work on values centered on each plate's control med
 Features that do not vary in the controls of every plate are left out of the plate-scaled corrections, and features with a value that is not finite are left out of all of them.
 
 The methods follow the pccma neuroblastoma pipeline (steps E3a, E3 and 7), and CytoDxRx reproduces its correction tables.
-The tilt can also be fitted the way the cardiac fibrosis screen fitted it: least squares with a winsorized refit, one least-squares amplitude, replicates averaged per plate layout and well, and the full map applied to control wells (see `cytodxrx.corrections.tilt`).
+The tilt can also be fitted the way the cardiac fibrosis screen fitted it: least squares with a winsorized refit, one least-squares amplitude, replicates averaged per plate layout and well, compound wells with at least 50 cells, and the full map applied to control wells (see `cytodxrx.corrections.tilt`).
+With those options CytoDxRx reproduces that screen's fit from its well medians.
+It does not implement the fit of the cardiac validation plates, which adds one effect per group of wells and a ridge penalty for designs where each compound sits on one plate.
+
+Two tests check both reproductions on the original data when it is available (`uv run pytest -m equivalence`, with `CYTODXRX_PCCMA_DIR` and `CYTODXRX_CARDIAC_DIR` set); without the data they are skipped.
 
 ## Detection
 
