@@ -393,6 +393,41 @@ def read_experiment_design(
     DesignError
         If a platemap file is missing or the platemaps are not valid.
     """
+    barcodes, platemaps = read_platemaps(barcode_file, platemap_dir, barcode_columns)
+    return build_experiment_design(
+        barcodes, platemaps, format_spec, barcode_columns, columns
+    )
+
+
+def read_platemaps(
+    barcode_file: str | Path,
+    platemap_dir: str | Path,
+    barcode_columns: BarcodeColumns,
+) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """Read the barcode-to-platemap table and every platemap it names.
+
+    Every cell is read as text, and only a blank cell is missing.
+
+    Parameters
+    ----------
+    barcode_file : str or pathlib.Path
+        The barcode-to-platemap table, a CSV file.
+    platemap_dir : str or pathlib.Path
+        The folder with the platemap CSV files.
+    barcode_columns : BarcodeColumns
+        The column names of the barcode table.
+
+    Returns
+    -------
+    tuple of pandas.DataFrame and dict of str to pandas.DataFrame
+        The barcode table, and the platemaps by the name the barcode table gives
+        them, with all of their columns.
+
+    Raises
+    ------
+    DesignError
+        If the barcode table lacks a column or a platemap file is missing.
+    """
     barcodes = _read_csv(barcode_file)
     _require_columns(
         barcodes, [barcode_columns.plate, barcode_columns.platemap], "the barcode table"
@@ -402,6 +437,4 @@ def read_experiment_design(
         name: _read_csv(_find_platemap(directory, name))
         for name in barcodes[barcode_columns.platemap].dropna().map(str.strip).unique()
     }
-    return build_experiment_design(
-        barcodes, platemaps, format_spec, barcode_columns, columns
-    )
+    return barcodes, platemaps

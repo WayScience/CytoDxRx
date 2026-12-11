@@ -21,10 +21,18 @@ classifiers = [
 ]
 dynamic = [ "version" ]
 dependencies = [
+  # used for the plate drawings of the report
+  "matplotlib>=3.8",
   # used for numerical work
   "numpy>=1.26",
   # used for well-level profile and platemap tables
   "pandas>=2.2.2,<4",
+  # used for reading and writing parquet tables
+  "pyarrow>=14",
+  # used for the correction plan file and the experiment file
+  "pyyaml>=6",
+  # used for statistical tests
+  "scipy>=1.11",
 ]
 
 [dependency-groups]
@@ -37,6 +45,7 @@ dev = [
   "pytest>=8.2,<10",
   # used for linting and formatting
   "ruff>=0.8",
+  "types-pyyaml>=6.0.12.20261206",
 ]
 docs = [
   # used for theming the docsite

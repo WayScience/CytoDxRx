@@ -24,5 +24,4 @@ They are checked in one of three ways, and the docs say which:
 | correction plan | reading a correction plan file and writing it again returns the same correction plan                                                                                                       |
 | tables          | a correction table is keyed on plate and well, and applying it to a table it does not cover is an error                                                                                    |
 
-The identifiability row is a claim about grading rules that do not exist yet.
-It will be checked with a property test when the rules are written.
+The identifiability row is checked with a property test (`tests/test_position_effect_identifiability.py`).

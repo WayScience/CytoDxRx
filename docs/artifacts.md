@@ -11,15 +11,16 @@ Tilt, control-column offset, parity, quadrant and local spatial have no publishe
 
 A position effect is a function of where a well sits on the plate.
 
-| Technical artifact    | What it is                                                                                                                                |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| tilt                  | a smooth additive map, a row part plus a column part, shared by the plates of an experiment, with its own amplitude for each plate layout |
-| control-column offset | the control columns differ from each other, or from the interior of the plate                                                             |
-| parity                | an alternating pattern across rows or columns                                                                                             |
-| edge                  | the outer ring of wells differs, for example from evaporation                                                                             |
-| row or column effect  | one row or column is shifted on its own                                                                                                   |
-| quadrant              | the four quadrants of the plate differ                                                                                                    |
-| local spatial         | a smooth patch that is not a row-plus-column map                                                                                          |
+| Technical artifact                                     | What it is                                                                                                                                |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| tilt (`tilt`)                                          | a smooth additive map, a row part plus a column part, shared by the plates of an experiment, with its own amplitude for each plate layout |
+| control-column offset (`control_column_offset`)        | the control columns of a plate differ from each other                                                                                     |
+| control-to-interior offset (`control_interior_offset`) | the control columns differ from the interior of the plate                                                                                 |
+| parity (`row_parity`, `column_parity`)                 | an alternating pattern across rows or across columns                                                                                      |
+| edge (`edge`)                                          | the outer ring of wells differs, for example from evaporation                                                                             |
+| row or column effect (`row_effect`, `column_effect`)   | one row or column is shifted on its own                                                                                                   |
+| quadrant (`quadrant`)                                  | the four quadrants of the plate differ                                                                                                    |
+| local spatial (`local_spatial`)                        | a smooth patch that is not a row-plus-column map                                                                                          |
 
 ## Covariate effects
 
@@ -39,6 +40,22 @@ Each technical artifact gets one of three grades for a given design:
 
 For example, if every compound sits at one position and its replicates share that position, the compound and the position are confounded within a plate layout.
 Replicate agreement is then partly agreement in position.
+
+`inspect` grades every position effect for every plate layout.
+Most effects compare groups of wells, such as the outer ring against the interior, and the rules are:
+
+- **not identifiable**: fewer than two groups have a well in use (compound or control).
+- **by design**: every group in use has a control well. This assumes that all control wells hold the same biology.
+- **under an assumption**: some group has only compound wells. This assumes that compounds are placed independently of position.
+
+The control-column offset is by design when controls sit in two or more columns, and not identifiable otherwise.
+The control-to-interior offset is by design when controls also sit in a column with compounds, under the assumption that most compounds have no effect when the controls sit only in their own columns, and not identifiable without controls or compounds.
+An effect is graded for the experiment by its weakest plate layout.
+
+`inspect` also reports what can break an assumption, instead of changing the grade:
+
+- **Controls that differ.** A platemap column that takes more than one value among the control wells, such as a cell type, means the controls may not hold the same biology.
+  Columns that only repeat the position of a well are skipped.
 
 ## Fitting several technical artifacts
 
