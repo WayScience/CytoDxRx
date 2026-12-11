@@ -21,7 +21,9 @@ The table can be split into one file per plate or pooled into one file, as Parqu
 
 A platemap says what is in each well.
 A barcode-to-platemap table links each plate to its platemap.
-A **layout** is a set of plates that share the same arrangement.
+A **plate layout** is a set of plates that share the same arrangement: every well has the same role and the same compound.
+Plate layouts are found from these contents, so platemaps with different names can give one plate layout.
+A compound is known by its identifier alone; CytoDxRx does not read doses, so wells with one compound at several doses count as the same compound.
 
 A platemap needs a well column and a compound identifier column.
 A solvent column is optional.

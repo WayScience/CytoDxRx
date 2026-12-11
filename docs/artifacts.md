@@ -11,15 +11,15 @@ Tilt, control-column offset, parity, quadrant and local spatial have no publishe
 
 A position effect is a function of where a well sits on the plate.
 
-| Technical artifact    | What it is                                                                                                                          |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| tilt                  | a smooth additive map, a row part plus a column part, shared by the plates of an experiment, with its own amplitude for each layout |
-| control-column offset | the control columns differ from each other, or from the interior of the plate                                                       |
-| parity                | an alternating pattern across rows or columns                                                                                       |
-| edge                  | the outer ring of wells differs, for example from evaporation                                                                       |
-| row or column effect  | one row or column is shifted on its own                                                                                             |
-| quadrant              | the four quadrants of the plate differ                                                                                              |
-| local spatial         | a smooth patch that is not a row-plus-column map                                                                                    |
+| Technical artifact    | What it is                                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| tilt                  | a smooth additive map, a row part plus a column part, shared by the plates of an experiment, with its own amplitude for each plate layout |
+| control-column offset | the control columns differ from each other, or from the interior of the plate                                                             |
+| parity                | an alternating pattern across rows or columns                                                                                             |
+| edge                  | the outer ring of wells differs, for example from evaporation                                                                             |
+| row or column effect  | one row or column is shifted on its own                                                                                                   |
+| quadrant              | the four quadrants of the plate differ                                                                                                    |
+| local spatial         | a smooth patch that is not a row-plus-column map                                                                                          |
 
 ## Covariate effects
 
@@ -37,7 +37,7 @@ Each technical artifact gets one of three grades for a given design:
 - **not identifiable**: the design cannot separate it.
   CytoDxRx says so instead of guessing.
 
-For example, if every compound sits at one position and its replicates share that position, the compound and the position are confounded within a layout.
+For example, if every compound sits at one position and its replicates share that position, the compound and the position are confounded within a plate layout.
 Replicate agreement is then partly agreement in position.
 
 ## Fitting several technical artifacts
