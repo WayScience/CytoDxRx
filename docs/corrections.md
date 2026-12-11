@@ -1,0 +1,38 @@
+# Corrections
+
+CytoDxRx corrects four technical artifacts, always in this order:
+
+| Order | Technical artifact        | Units        | What the correction does                                                                                |
+| ----- | ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------- |
+| 1     | `control_column_offset`   | original     | maps the controls of each control column onto the plate's pooled controls, keeping ranks                |
+| 2     | `control_interior_offset` | original     | maps every column outside the compound columns onto its plate layout's compound wells, keeping ranks    |
+| 3     | `cell_count`              | plate-scaled | removes one slope per feature against the log cell count, fitted on the control wells                   |
+| 4     | `tilt`                    | plate-scaled | removes a shared row-plus-column map scaled by one amplitude per plate layout, shrunk toward the others |
+
+Every correction is a constant per well and feature that is added to the profiles, in their original units.
+The plate-scaled corrections work on values centered on each plate's control median and divided by 1.4826 times the control MAD, with one scale fitted after the two control-column corrections; their shifts are multiplied back by that scale.
+Features that do not vary in the controls of every plate are left out of the plate-scaled corrections, and features with a value that is not finite are left out of all of them.
+
+The methods follow the pccma neuroblastoma pipeline (steps E3a, E3 and 7), and CytoDxRx reproduces its correction tables.
+The tilt can also be fitted the way the cardiac fibrosis screen fitted it: least squares with a winsorized refit, one least-squares amplitude, replicates averaged per plate layout and well, and the full map applied to control wells (see `cytodxrx.corrections.tilt`).
+
+## Detection
+
+Each correction has a permutation test, and a correction is applied before the next one is fitted only when its test finds the artifact (p below 0.01, with 199 shuffles):
+
+| Technical artifact        | Statistic                                                                                                           | Shuffled                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `control_column_offset`   | share of the within-plate variance of the control wells that lies between control columns                           | columns, within each plate             |
+| `control_interior_offset` | share of the within-layout variance that lies between the outer columns and the interior compound wells             | the two labels, within each layout     |
+| `cell_count`              | squared correlation between the log cell count and each feature of the control wells, within plate and column       | counts, within each plate and column   |
+| `tilt`                    | correlation between each held-out plate layout's compound profiles and the row-plus-column map of the other layouts | positions, within each held-out layout |
+
+The tilt test holds out whole plate layouts, so replicate plates of a layout cannot leak their compounds into the prediction; it needs at least two layouts.
+The numbers that decide are in `cytodxrx.decision_rules`.
+
+## Validation
+
+`cytodxrx.simulation` plants each artifact with a known size in a design like the neuroblastoma screens.
+The tests check that each detector finds its artifact when it is planted, that false findings stay near the significance level when nothing is planted, that the fits recover what was planted, and that a corrected experiment no longer shows the artifact.
+
+A planted tilt is also found by the control-column test, because the column part of a tilt makes the two control columns differ; the corrections overlap there, and the order decides which removes it.

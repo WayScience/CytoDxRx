@@ -9,6 +9,7 @@ scope
 concepts
 inputs
 artifacts
+corrections
 plan-file
 invariants
 contributing

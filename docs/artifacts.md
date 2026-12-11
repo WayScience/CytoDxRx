@@ -64,6 +64,6 @@ These checks can find evidence against independent placement; they cannot show t
 
 ## Fitting several technical artifacts
 
-Some technical artifacts share a basis, for example a row effect inside a tilt.
-Overlapping technical artifacts are fitted in a fixed order or jointly, and a nested model comparison decides whether the extra technical artifact is needed.
+Some technical artifacts share a basis, for example the column part of a tilt and a control-column offset.
+They are tested and fitted in a fixed order, each on the profiles left by the corrections before it, and a correction is applied before the next one only when its test finds the artifact; see [corrections](corrections.md).
 The order and the units are fixed by the package, not chosen per run.
