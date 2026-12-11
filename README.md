@@ -23,26 +23,86 @@ Four steps, with a person in the loop:
 1. **review**: a person approves or rejects each correction in the plan.
 1. **apply**: add the approved corrections to well or single-cell profiles.
 
-A toy example on simulated plates with a planted tilt:
+## Toy example
+
+CytoDxRx can simulate a small screen: eight 96-well plates in four plate layouts (two replicate plates each), with a row-plus-column tilt planted in every plate.
+Each layout places its own 64 compounds at random positions, with DMSO in columns 2 and 11 and the outer columns empty.
+The platemap of plate `P00` looks like this (`c` compound, `d` DMSO, `.` empty):
+
+```text
+    1  2  3  4  5  6  7  8  9 10 11 12
+A   .  d  c  c  c  c  c  c  c  c  d  .
+B   .  d  c  c  c  c  c  c  c  c  d  .
+C   .  d  c  c  c  c  c  c  c  c  d  .
+D   .  d  c  c  c  c  c  c  c  c  d  .
+E   .  d  c  c  c  c  c  c  c  c  d  .
+F   .  d  c  c  c  c  c  c  c  c  d  .
+G   .  d  c  c  c  c  c  c  c  c  d  .
+H   .  d  c  c  c  c  c  c  c  c  d  .
+```
+
+As files, the simulated screen is a barcode table that gives each plate its platemap, one CSV per platemap, and the well-level profiles:
+
+```text
+demo/barcode_platemap.csv      plate,map
+                               P00,layout_0
+                               P01,layout_0
+                               ...
+
+demo/platemaps/layout_0.csv    well,compound,solvent
+                               A03,C00-0016,DMSO      <- a compound well
+                               ...
+                               H02,,DMSO              <- a DMSO (control) well
+
+demo/profiles.parquet          Metadata_Plate  Metadata_Well  Metadata_Cell_Count  f00    f01   ...
+                               P00             A02            574                  -1.20  7.11  ...
+```
+
+The four steps, in the order they run:
 
 ```python
-from cytodxrx.apply_plan import apply_correction_plan
-from cytodxrx.discover import discover_corrections
-from cytodxrx.experiment_file import read_experiment_file
+# 1. Write the simulated screen to the folder "demo", with a tilt of moderate size.
 from cytodxrx.simulation import PlantedArtifacts, write_simulated_experiment
 
-experiment = read_experiment_file(
-    write_simulated_experiment("demo", PlantedArtifacts(tilt=0.5))
-)
+experiment_path = write_simulated_experiment("demo", PlantedArtifacts(tilt=0.5))
+
+# Read the experiment file (demo/experiment.yaml), which says where the barcode
+# table, the platemaps and the profiles are, and which platemap columns hold the
+# well, the compound and the solvent.
+from cytodxrx.experiment_file import read_experiment_file
+
+experiment = read_experiment_file(experiment_path)
+
+# 2. Inspect: from the platemaps alone, grade every position effect as correctable
+# by design, under an assumption, or not at all (where biology is confounded with
+# position), and report anything that weakens those grades.
+from cytodxrx.inspect_design import describe_inspection, inspect_experiment
+
+print(describe_inspection(inspect_experiment(experiment)))
+
+# 3. Discover: test the profiles for each artifact, fit a correction for each one,
+# and write demo/out/correction_plan.yaml, the correction tables and
+# demo/out/report.html. A correction is proposed only when its test finds the
+# artifact and the design can separate it from biology. Here the tilt is proposed,
+# and so is a control-column offset, which the tilt's column part creates.
+from cytodxrx.discover import discover_corrections
+
 result = discover_corrections(experiment, "demo/out")
 
-# review: read demo/out/report.html, then set "status: approved" in
-# demo/out/correction_plan.yaml for each correction you accept
+# Review: a person reads demo/out/report.html and, in
+# demo/out/correction_plan.yaml, changes "status: proposed" to "status: approved"
+# (or "rejected") for each correction. Nothing is applied without this step.
+
+# 4. Apply: add the approved corrections to the profiles. The corrected profiles
+# keep their columns and original units, and the provenance lists what was applied.
+from cytodxrx.apply_plan import apply_correction_plan
 
 corrected, provenance = apply_correction_plan(
     "demo/out/correction_plan.yaml", result.profiles
 )
 ```
+
+The imports are placed at the step that uses them, to show what each step needs; in a script, put them at the top.
 
 From the command line:
 
