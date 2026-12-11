@@ -11,6 +11,7 @@ find an absent one, and its fit recovers what was planted.
 """
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -31,13 +32,13 @@ from cytodxrx.plate import PlateFormat, row_index
 from cytodxrx.plate_layout import find_plate_layouts
 
 
-def simulate_experiment(
+def simulated_platemaps(
     plate_format: PlateFormat | None = None,
     n_layouts: int = 4,
     plates_per_layout: int = 2,
     seed: int = 0,
-) -> Experiment:
-    """Build a design with control columns, compound columns and empty edges.
+) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """Build the barcode table and platemaps of a simulated experiment.
 
     Parameters
     ----------
@@ -52,9 +53,11 @@ def simulate_experiment(
 
     Returns
     -------
-    cytodxrx.experiment.Experiment
-        Controls (DMSO) in columns 2 and ``n_columns - 1``, one compound per well
-        in the columns between, columns 1 and ``n_columns`` empty.
+    tuple of pandas.DataFrame and dict of str to pandas.DataFrame
+        The barcode table (columns ``plate`` and ``map``) and the platemaps
+        (columns ``well``, ``compound`` and ``solvent``), with controls (DMSO) in
+        columns 2 and ``n_columns - 1``, one compound per well in the columns
+        between, and columns 1 and ``n_columns`` empty.
     """
     plate_format = plate_format or PlateFormat(8, 12)
     rng = np.random.default_rng(seed)
@@ -86,14 +89,89 @@ def simulate_experiment(
             {"plate": f"P{layout}{plate}", "map": f"layout_{layout}"}
             for plate in range(plates_per_layout)
         ]
+    return pd.DataFrame(barcode_rows), platemaps
+
+
+def simulate_experiment(
+    plate_format: PlateFormat | None = None,
+    n_layouts: int = 4,
+    plates_per_layout: int = 2,
+    seed: int = 0,
+) -> Experiment:
+    """Build a design with control columns, compound columns and empty edges.
+
+    Parameters
+    ----------
+    plate_format : cytodxrx.plate.PlateFormat, optional
+        The plate size; by default 8 x 12 (96 wells).
+    n_layouts : int, optional
+        The number of plate layouts; each holds its own compounds.
+    plates_per_layout : int, optional
+        The number of replicate plates of each layout.
+    seed : int, optional
+        The seed of the random placement.
+
+    Returns
+    -------
+    cytodxrx.experiment.Experiment
+        The design of `simulated_platemaps`.
+    """
+    plate_format = plate_format or PlateFormat(8, 12)
+    barcodes, platemaps = simulated_platemaps(
+        plate_format, n_layouts, plates_per_layout, seed
+    )
     design = build_experiment_design(
-        pd.DataFrame(barcode_rows),
+        barcodes,
         platemaps,
         plate_format,
         BarcodeColumns("plate", "map"),
         PlatemapColumns("well", "compound", solvent="solvent"),
     )
     return Experiment(plate_format=plate_format, design=design)
+
+
+def write_simulated_experiment(
+    directory: str | Path,
+    planted: "PlantedArtifacts | None" = None,
+    seed: int = 0,
+) -> Path:
+    """Write a simulated experiment to files, ready for discover.
+
+    Parameters
+    ----------
+    directory : str or pathlib.Path
+        The folder to write into; it is created if needed.
+    planted : PlantedArtifacts, optional
+        The artifacts to plant; by default none.
+    seed : int, optional
+        The seed of the profiles.
+
+    Returns
+    -------
+    pathlib.Path
+        The experiment file. Next to it are ``barcode_platemap.csv``, the
+        platemaps in ``platemaps/`` and the profiles in ``profiles.parquet``.
+    """
+    directory = Path(directory)
+    (directory / "platemaps").mkdir(parents=True, exist_ok=True)
+    barcodes, platemaps = simulated_platemaps()
+    barcodes.to_csv(directory / "barcode_platemap.csv", index=False)
+    for name, platemap in platemaps.items():
+        platemap.to_csv(directory / "platemaps" / f"{name}.csv", index=False)
+    simulated = simulate_profiles(simulate_experiment(), planted, seed=seed)
+    simulated.profiles.to_parquet(directory / "profiles.parquet", index=False)
+    path = directory / "experiment.yaml"
+    path.write_text(
+        "cytodxrx_experiment: 1\n"
+        "plate_format: [8, 12]\n"
+        "barcode_file: barcode_platemap.csv\n"
+        "platemap_dir: platemaps\n"
+        "barcode_columns: {plate: plate, platemap: map}\n"
+        "platemap_columns: {well: well, compound: compound, solvent: solvent}\n"
+        "profiles: profiles.parquet\n"
+        "cell_count_column: Metadata_Cell_Count\n"
+    )
+    return path
 
 
 @dataclass(frozen=True)
