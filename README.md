@@ -130,6 +130,7 @@ cytodxrx apply demo/out/correction_plan.yaml cells.parquet --output cells_correc
 
 The [example notebook](docs/examples/simulated_experiment.ipynb) walks through each step.
 Your own data needs a short [experiment file](docs/inputs.md) that points to the profiles and platemaps.
+[STATISTICS.md](https://github.com/WayScience/CytoDxRx/blob/main/STATISTICS.md) states every adjustment as a formula, with worked examples that the tests run.
 
 CytoDxRx starts after image analysis, cell quality control and aggregation, and returns profiles in their original units.
 Normalize and select features afterwards, for example with [pycytominer](https://github.com/cytomining/pycytominer).

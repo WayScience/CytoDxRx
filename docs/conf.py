@@ -33,7 +33,7 @@ napoleon_google_docstring = False
 # show default arguments as they are written in the code
 autodoc_preserve_defaults = True
 autodoc_member_order = "bysource"
-myst_enable_extensions = ["colon_fence"]
+myst_enable_extensions = ["colon_fence", "dollarmath", "amsmath"]
 myst_heading_anchors = 3
 
 exclude_patterns = ["_build", "_autosummary", "**.ipynb_checkpoints"]

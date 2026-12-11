@@ -15,6 +15,7 @@ scope
 concepts
 artifacts
 corrections
+statistics
 plan-file
 single-cells
 ```
