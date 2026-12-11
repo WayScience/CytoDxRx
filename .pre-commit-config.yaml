@@ -28,6 +28,8 @@ repos:
     rev: 1.0.0
     hooks:
       - id: mdformat
+        # STATISTICS.md holds LaTeX math, which mdformat would escape
+        exclude: ^STATISTICS\.md$
         additional_dependencies:
           - mdformat-gfm
   - repo: https://github.com/citation-file-format/cffconvert

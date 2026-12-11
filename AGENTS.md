@@ -23,20 +23,34 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html   # docs, warn
 ## Layout
 
 - `cytodxrx/`: the package (flat layout). One module per concept, with numpy-style docstrings.
-- `tests/`: `tests/test_<module>.py` covers `cytodxrx/<module>.py`.
-- `docs/`: Sphinx with MyST markdown. The API reference is generated from docstrings,
-  one page per module, so a new module needs no docs edit.
+  - `cytodxrx/corrections/`: one module per technical artifact; each holds only its
+    `Correction` class (detect and fit) and helpers specific to it.
+  - Shared numerics live in utility modules, not in a correction: `group_statistics`
+    (centering and clipping within groups), `position_map` (row-plus-column maps,
+    amplitudes, shrinkage), `permutation_tests`, `plate_scaling`, `config_checks`.
+  - Within a module, constants come first, then helpers, then the public functions
+    and classes that use them.
+- `tests/`: `tests/test_<module>.py` covers `cytodxrx/<module>.py`; shared fixtures and
+  design builders are in `tests/conftest.py`. Parameterize cases of one behavior.
+- `docs/`: Sphinx (furo theme, myst-nb), published to GitHub Pages on pushes to `main`.
+  `docs/python-api.md` builds the API reference from the docstrings; add a new module
+  there. `docs/examples/` holds notebooks committed after they are run.
 
 ## Conventions
 
 - Tables follow pycytominer: metadata columns start with `Metadata_` (`Metadata_Plate`,
   `Metadata_Well`), features keep their CellProfiler names, files are parquet.
-- Functions take and return DataFrames or arrays. Fitted corrections are objects with
-  `fit` and `transform`, and they serialize to tables keyed on plate and well.
+- Functions take and return DataFrames or arrays. A correction is a class in
+  `cytodxrx/corrections/` with `detect` (a permutation test) and `fit` (a shift per
+  well and feature), registered in `correction_registry.py`; its shift becomes a
+  table keyed on plate and well (`correction_table.py`).
 - A correction must be expressible as a constant per well and feature (plus a scale
   per plate), so it applies identically to a well's median and to every cell in it.
-- Estimability depends on the plate design. Report when a technical artifact cannot be separated
-  from biology and which assumption an estimate relies on, instead of guessing.
+- Correct a technical artifact only if the design gives a way to estimate it that
+  cannot also be the biology of interest (`position_effect_identifiability.py`).
+  What counts as biology depends on the hypothesis: the compound always, other
+  platemap columns when the experiment file names them. Report what cannot be
+  separated and which assumption an estimate relies on, instead of guessing.
 - Numerical decisions are rule-based, calibrated and recorded. Do not put a language
   model in the decision path.
 - No new dependency without discussion.

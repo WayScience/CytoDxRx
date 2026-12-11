@@ -21,11 +21,20 @@ classifiers = [
 ]
 dynamic = [ "version" ]
 dependencies = [
+  # used for the plate drawings of the report
+  "matplotlib>=3.8",
   # used for numerical work
   "numpy>=1.26",
   # used for well-level profile and platemap tables
   "pandas>=2.2.2,<4",
+  # used for reading and writing parquet tables
+  "pyarrow>=14",
+  # used for the correction plan file and the experiment file
+  "pyyaml>=6",
+  # used for statistical tests
+  "scipy>=1.11",
 ]
+scripts.cytodxrx = "cytodxrx.cli:main"
 
 [dependency-groups]
 dev = [
@@ -41,8 +50,10 @@ dev = [
 docs = [
   # used for theming the docsite
   "furo>=2024.8,<2027",
-  # used for rendering markdown through sphinx
-  "myst-parser>=3,<6",
+  # used for running the example notebook before it is committed
+  "ipykernel>=6",
+  # used for rendering markdown pages and the example notebook
+  "myst-nb>=1.1",
   # used for building the docsite and its API pages from docstrings
   "sphinx>=7.4,<10",
   # used for copy buttons on code blocks
@@ -92,6 +103,9 @@ lint.pydocstyle.convention = "numpy"
 
 [tool.pytest]
 ini_options.testpaths = [ "tests" ]
+ini_options.markers = [
+  "equivalence: reproduces an earlier pipeline from its data (needs that data)",
+]
 
 [tool.mutmut]
 source_paths = [ "cytodxrx/" ]

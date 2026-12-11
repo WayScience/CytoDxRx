@@ -1,0 +1,370 @@
+"""Row-plus-column maps of position effects, their amplitudes and shrinkage.
+
+These are the numerical pieces of the tilt correction, also used by the cell-count
+correction (its ``technical`` mode fits a map of cell counts):
+
+- `compound_profiles` averages replicate compound wells into one profile per
+  compound and position;
+- `backfit_median_map` and `winsorized_least_squares_map` fit an additive
+  row-plus-column map (`RowColumnMap`) per feature;
+- `weighted_median_slope` and `least_squares_slope` find the scale (amplitude) at
+  which a map matches a set of profiles;
+- `shrink_amplitude` pulls one plate layout's amplitude toward the others.
+"""
+
+from collections.abc import Hashable
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from cytodxrx.correction import CorrectionContext
+from cytodxrx.decision_rules import MAD_TO_STANDARD_DEVIATION, TILT_BACKFIT_ITERATIONS
+from cytodxrx.group_statistics import center_within_groups
+
+WINSOR_ROBUST_DEVIATIONS = 3.0
+
+
+@dataclass(frozen=True)
+class RowColumnMap:
+    """An additive row-plus-column map for every feature.
+
+    Attributes
+    ----------
+    row_level : numpy.ndarray
+        Rows by features.
+    column_level : numpy.ndarray
+        Columns (zero-based, all columns of the plate) by features.
+    center : numpy.ndarray
+        One value per feature, subtracted from every position.
+    """
+
+    row_level: np.ndarray
+    column_level: np.ndarray
+    center: np.ndarray
+
+    def at(self, rows: np.ndarray, columns: np.ndarray) -> np.ndarray:
+        """Return the map at positions.
+
+        Parameters
+        ----------
+        rows : numpy.ndarray
+            Zero-based row indexes.
+        columns : numpy.ndarray
+            Zero-based column indexes.
+
+        Returns
+        -------
+        numpy.ndarray
+            Positions by features.
+        """
+        return self.row_level[rows] + self.column_level[columns] - self.center
+
+
+def backfit_median_map(  # noqa: PLR0913, PLR0917 - a map needs its plate size
+    profiles: np.ndarray,
+    rows: np.ndarray,
+    columns: np.ndarray,
+    n_rows: int,
+    n_columns: int,
+    n_iterations: int = TILT_BACKFIT_ITERATIONS,
+) -> RowColumnMap:
+    """Fit row and column levels by backfitting, each level the median.
+
+    The profiles are first centered on their feature medians; each pass sets every
+    row level to the median of the residuals of its row after the column levels,
+    then every column level likewise.
+    Rows and columns without profiles keep a level of 0.
+
+    Parameters
+    ----------
+    profiles : numpy.ndarray
+        Profiles by features.
+    rows, columns : numpy.ndarray
+        Zero-based row and column index of each profile.
+    n_rows, n_columns : int
+        The number of rows and columns of the plate.
+    n_iterations : int, optional
+        The number of passes.
+
+    Returns
+    -------
+    RowColumnMap
+        The levels, with a center of 0.
+    """
+    residual = profiles - np.median(profiles, axis=0)
+    row_level = np.zeros((n_rows, profiles.shape[1]))
+    column_level = np.zeros((n_columns, profiles.shape[1]))
+    row_groups = [(k, rows == k) for k in range(n_rows) if (rows == k).any()]
+    column_groups = [
+        (k, columns == k) for k in range(n_columns) if (columns == k).any()
+    ]
+    for _ in range(n_iterations):
+        without_columns = residual - column_level[columns]
+        for k, members in row_groups:
+            row_level[k] = np.median(without_columns[members], axis=0)
+        without_rows = residual - row_level[rows]
+        for k, members in column_groups:
+            column_level[k] = np.median(without_rows[members], axis=0)
+    return RowColumnMap(row_level, column_level, np.zeros(profiles.shape[1]))
+
+
+def winsorized_least_squares_map(
+    profiles: np.ndarray,
+    rows: np.ndarray,
+    columns: np.ndarray,
+    n_rows: int,
+    n_columns: int,
+) -> RowColumnMap:
+    """Fit row and column effects by least squares, then refit once robustly.
+
+    The model has one indicator per row and one per column except the lowest
+    column with profiles, which is the reference.
+    After the first fit, residuals are clipped to three robust standard deviations
+    (1.4826 times their MAD) around their median, and the model is refit.
+    The center is the mean of the fitted values over the profiles, so the map
+    averages to 0 over them.
+
+    Parameters
+    ----------
+    profiles : numpy.ndarray
+        Profiles by features.
+    rows, columns : numpy.ndarray
+        Zero-based row and column index of each profile.
+    n_rows, n_columns : int
+        The number of rows and columns of the plate.
+
+    Returns
+    -------
+    RowColumnMap
+        The fitted levels and center.
+    """
+    present_rows = np.unique(rows)
+    present_columns = np.unique(columns)
+    reference = present_columns[0]
+    later_columns = present_columns[1:]
+    design = np.zeros((len(rows), len(present_rows) + len(later_columns)))
+    design[np.arange(len(rows)), np.searchsorted(present_rows, rows)] = 1.0
+    later = columns != reference
+    design[
+        np.where(later)[0],
+        len(present_rows) + np.searchsorted(later_columns, columns[later]),
+    ] = 1.0
+    coef = np.linalg.lstsq(design, profiles, rcond=None)[0]
+    residual = profiles - design @ coef
+    residual_center = np.median(residual, axis=0)
+    spread = (
+        MAD_TO_STANDARD_DEVIATION
+        * np.median(np.abs(residual - residual_center), axis=0)
+        + 1e-9
+    )
+    limit = WINSOR_ROBUST_DEVIATIONS * spread
+    winsorized = design @ coef + np.clip(
+        residual, residual_center - limit, residual_center + limit
+    )
+    coef = np.linalg.lstsq(design, winsorized, rcond=None)[0]
+    row_level = np.zeros((n_rows, profiles.shape[1]))
+    column_level = np.zeros((n_columns, profiles.shape[1]))
+    row_level[present_rows] = coef[: len(present_rows)]
+    column_level[later_columns] = coef[len(present_rows) :]
+    return RowColumnMap(row_level, column_level, (design @ coef).mean(axis=0))
+
+
+def weighted_median_slope(profiles: np.ndarray, map_values: np.ndarray) -> float:
+    """Return the scale at which a map matches profiles, robust to heavy tails.
+
+    Per feature, the least-squares slope of the profiles on the map; the result is
+    the median of those slopes weighted by each feature's map energy (sum of
+    squared map values).
+
+    Parameters
+    ----------
+    profiles, map_values : numpy.ndarray
+        Profiles by features, and the map at the same positions.
+
+    Returns
+    -------
+    float
+        The amplitude; 0 when the map is 0 everywhere.
+    """
+    energy = (map_values * map_values).sum(axis=0)
+    usable = energy > 0
+    if not usable.any():
+        return 0.0
+    slope = (profiles[:, usable] * map_values[:, usable]).sum(axis=0) / energy[usable]
+    weight = energy[usable]
+    order = np.argsort(slope)
+    cumulative = np.cumsum(weight[order])
+    return float(slope[order][np.searchsorted(cumulative, cumulative[-1] / 2)])
+
+
+def least_squares_slope(profiles: np.ndarray, map_values: np.ndarray) -> float:
+    """Return the scale ``a`` that minimizes ``sum((profiles - a * map) ** 2)``.
+
+    Parameters
+    ----------
+    profiles, map_values : numpy.ndarray
+        Profiles by features, and the map at the same positions.
+
+    Returns
+    -------
+    float
+        ``sum(profiles * map) / sum(map ** 2)``.
+    """
+    return float((profiles * map_values).sum() / (map_values * map_values).sum())
+
+
+def shrink_amplitude(
+    amplitudes: dict[Hashable, tuple[float, float]], target: Hashable
+) -> float:
+    """Shrink one layout's amplitude toward the other layouts (empirical Bayes).
+
+    Let ``a`` and ``se`` be the amplitudes and standard errors of the other layouts.
+    ``tau2 = max(0, var(a) - mean(se ** 2))`` is the layout-to-layout variance left
+    after sampling error, ``mean`` is the average of ``a`` weighted by
+    ``1 / (se ** 2 + tau2)``, and the result is ``mean + w * (own - mean)`` with
+    ``w = tau2 / (tau2 + own_se ** 2)``, between 0 and 1.
+    With fewer than two other layouts the own amplitude is returned.
+
+    Parameters
+    ----------
+    amplitudes : dict
+        Each layout's amplitude and standard error.
+    target : hashable
+        The layout to shrink.
+
+    Returns
+    -------
+    float
+        The shrunk amplitude.
+    """
+    others = [value for key, value in amplitudes.items() if key != target]
+    own, own_se = amplitudes[target]
+    if len(others) < 2:  # noqa: PLR2004 - a variance needs two layouts
+        return float(own)
+    values = np.array([value[0] for value in others])
+    errors = np.array([value[1] for value in others])
+    tau2 = max(0.0, values.var(ddof=1) - np.mean(errors**2))
+    variances = errors**2 + tau2
+    if np.all(variances > 0):
+        mean = np.average(values, weights=1 / variances)
+    else:
+        mean = float(np.mean(values[variances == 0]))
+    weight = tau2 / (tau2 + own_se**2) if tau2 + own_se**2 > 0 else 0.0
+    return float(mean + weight * (own - mean))
+
+
+@dataclass(frozen=True)
+class CompoundProfiles:
+    """Replicate-averaged compound profiles with their positions and layouts.
+
+    Attributes
+    ----------
+    values : numpy.ndarray
+        Profiles by features.
+    rows : numpy.ndarray
+        The zero-based row of each profile.
+    columns : numpy.ndarray
+        The zero-based column of each profile.
+    layouts : numpy.ndarray
+        The plate layout number of each profile.
+    """
+
+    values: np.ndarray
+    rows: np.ndarray
+    columns: np.ndarray
+    layouts: np.ndarray
+
+
+def compound_profiles(
+    values: np.ndarray,
+    context: CorrectionContext,
+    wells: np.ndarray,
+    replicate_grouping: str,
+    compound_pattern: str | None = None,
+) -> CompoundProfiles:
+    """Average replicate compound wells into one profile per compound and position.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        Wells by features.
+    context : cytodxrx.correction.CorrectionContext
+        The design of every well.
+    wells : numpy.ndarray
+        Indexes of the compound wells to use.
+    replicate_grouping : str
+        ``compound_position``: center each plate, then average per compound, row
+        and column (in order of first appearance).
+        ``layout_well``: average per plate layout and well (sorted), then center
+        each plate layout.
+    compound_pattern : str, optional
+        A regular expression whose first group is the part of the compound
+        identifier to group by, for example the BRD identifier without its batch
+        suffix, to group batches of one compound; by default the whole identifier.
+        Used only with ``compound_position``.
+
+    Returns
+    -------
+    CompoundProfiles
+        The profiles, their zero-based rows and columns, and their layouts.
+    """
+    if replicate_grouping == "compound_position":
+        plate_centered = center_within_groups(values[wells], context.plate[wells])
+        compound = pd.Series(context.compound[wells], dtype=object)
+        if compound_pattern is not None:
+            compound = compound.str.extract(compound_pattern)[0]
+        keys = pd.DataFrame(
+            {
+                "compound": compound.to_numpy(),
+                "row": context.row[wells],
+                "column": context.column[wells],
+            }
+        )
+        # one profile per compound and position, numbered in order of appearance
+        # (the order matters: the bootstrap draws profiles by number)
+        profile_number = (
+            keys.groupby(["compound", "row", "column"], sort=False).ngroup().to_numpy()
+        )
+        n_profiles = profile_number.max() + 1
+        totals = np.zeros((n_profiles, plate_centered.shape[1]))
+        np.add.at(totals, profile_number, plate_centered)
+        averaged = totals / np.bincount(profile_number, minlength=n_profiles)[:, None]
+        first_well_of_profile = (
+            pd.DataFrame({"profile": profile_number, "well_index": wells})
+            .drop_duplicates("profile")
+            .sort_values("profile")["well_index"]
+            .to_numpy()
+        )
+        return CompoundProfiles(
+            averaged,
+            context.row[first_well_of_profile],
+            context.column[first_well_of_profile] - 1,
+            context.plate_layout[first_well_of_profile],
+        )
+    if replicate_grouping == "layout_well":
+        frame = pd.DataFrame(values[wells])
+        frame["layout"] = context.plate_layout[wells]
+        frame["well"] = context.well[wells]
+        averaged = frame.groupby(["layout", "well"]).mean()
+        averaged = averaged - averaged.groupby(level="layout").transform("mean")
+        layout_and_well = averaged.index.to_frame(index=False)
+        position = (
+            pd.DataFrame(
+                {
+                    "well": context.well[wells],
+                    "row": context.row[wells],
+                    "column": context.column[wells],
+                }
+            )
+            .drop_duplicates("well")
+            .set_index("well")
+        )
+        return CompoundProfiles(
+            averaged.to_numpy(dtype=float),
+            position.loc[layout_and_well["well"], "row"].to_numpy(),
+            position.loc[layout_and_well["well"], "column"].to_numpy() - 1,
+            layout_and_well["layout"].to_numpy(),
+        )
+    msg = f"unknown replicate_grouping {replicate_grouping!r}"
+    raise ValueError(msg)

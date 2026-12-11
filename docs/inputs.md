@@ -42,6 +42,34 @@ Well names have a row letter and a column number, as in `A01`.
 - A cell count per well, which enables the cell-density correction.
 - Labels for validation, for example a mechanism of action for each compound.
 
+### The experiment file
+
+A small YAML file says where the inputs are and how to read them; paths are relative to the file:
+
+```yaml
+cytodxrx_experiment: 1
+plate_format: 384                  # or [16, 24]
+barcode_file: barcode_platemap.csv
+platemap_dir: platemaps
+barcode_columns: {plate: Plate_Barcode, platemap: File_Name}
+platemap_columns:
+  well: Well_Position
+  compound: Batch_Id
+  solvent: Solvent                 # optional
+  role: null                       # optional
+  control_values: []               # optional, such as [DMSO]
+label_column: null                 # optional, a platemap column such as Pathway
+profiles: profiles/*.parquet       # needed by discover: a file, a list or a glob
+cell_count_column: null            # optional, a column of the profiles
+cell_count_adjustment: none        # optional: none (default), technical or observed
+biology_columns: [cell_type]       # optional, platemap columns that are biology
+```
+
+Unknown keys are an error, so a typo cannot silently change a run.
+`biology_columns` names the platemap columns that hold biology of interest besides the compound, such as a cell type; CytoDxRx never corrects a technical artifact that sits at the same positions as that biology (see [technical artifacts](artifacts.md)).
+Leave it out to let `inspect` infer it from the columns that differ among the control wells, or write `[]` for none.
+`cytodxrx inspect experiment.yaml` reads only the platemaps and writes `inspection.json`.
+
 ## The design table
 
 CytoDxRx builds one table from the platemaps, with one row per well of every plate.

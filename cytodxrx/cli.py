@@ -1,0 +1,177 @@
+"""The command line: a thin layer over the library.
+
+Run ``cytodxrx --help`` for the commands.
+"""
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from cytodxrx import __version__
+from cytodxrx.apply_plan import (
+    apply_correction_plan,
+    apply_correction_plan_to_parquet,
+    write_provenance,
+)
+from cytodxrx.discover import discover_corrections
+from cytodxrx.experiment_file import read_experiment_file
+from cytodxrx.inspect_design import (
+    describe_inspection,
+    inspect_experiment,
+    write_inspection,
+)
+from cytodxrx.profiles_io import read_profiles
+
+
+def _inspect(arguments: argparse.Namespace) -> int:
+    """Run ``cytodxrx inspect``: write the inspection and print a summary."""
+    experiment_file = read_experiment_file(arguments.experiment_file)
+    summary = inspect_experiment(experiment_file)
+    output = arguments.output or experiment_file.path.with_name("inspection.json")
+    write_inspection(summary, output)
+    sys.stdout.write(describe_inspection(summary))
+    sys.stdout.write(f"\nwrote {output}\n")
+    return 0
+
+
+def _discover(arguments: argparse.Namespace) -> int:
+    """Run ``cytodxrx discover``: write the plan, tables and report, list entries."""
+    experiment_file = read_experiment_file(arguments.experiment_file)
+    output_dir = arguments.output_dir or experiment_file.path.with_name("cytodxrx")
+    result = discover_corrections(
+        experiment_file,
+        output_dir,
+        include=tuple(arguments.include),
+        exclude=tuple(arguments.exclude),
+    )
+    for entry in result.plan.entries:
+        found = "found" if entry.found else "not found"
+        sys.stdout.write(
+            f"{entry.technical_artifact:<24} {found:<10} "
+            f"p = {entry.evidence['p_value']:<7.3g} {entry.identifiability:<17} "
+            f"{entry.status}\n"
+        )
+    sys.stdout.write(
+        f"\nwrote {output_dir / 'correction_plan.yaml'} "
+        f"and {output_dir / 'report.html'}\n"
+        "read the report, set each status to approved or rejected, then run apply\n"
+    )
+    return 0
+
+
+def _apply(arguments: argparse.Namespace) -> int:
+    """Run ``cytodxrx apply``: write the corrected profiles and their provenance."""
+    output = Path(arguments.output)
+    inputs = [Path(path) for path in arguments.profiles]
+    if (
+        len(inputs) == 1
+        and inputs[0].suffix == ".parquet"
+        and output.suffix == ".parquet"
+    ):
+        provenance = apply_correction_plan_to_parquet(
+            arguments.correction_plan, inputs[0], output
+        )
+    else:
+        corrected, provenance = apply_correction_plan(
+            arguments.correction_plan, read_profiles(inputs)
+        )
+        if output.suffix == ".parquet":
+            corrected.to_parquet(output, index=False)
+        else:
+            corrected.to_csv(output, index=False)
+        provenance["rows"] = len(corrected)
+    provenance_path = write_provenance(provenance, output)
+    applied = [entry["technical_artifact"] for entry in provenance["applied"]]
+    sys.stdout.write(
+        f"applied {', '.join(applied) or 'no correction'} "
+        f"to {provenance['rows']} rows\n"
+        f"wrote {output} and {provenance_path}\n"
+    )
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the parser of the command line.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        The parser, with one subcommand per step.
+    """
+    parser = argparse.ArgumentParser(
+        prog="cytodxrx",
+        description="Diagnose and correct technical artifacts in image-based profiles.",
+    )
+    parser.add_argument("--version", action="version", version=__version__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    inspect = commands.add_parser(
+        "inspect", help="report what the plate design can separate from biology"
+    )
+    inspect.add_argument("experiment_file", type=Path, help="the experiment YAML file")
+    inspect.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help=(
+            "the JSON summary to write "
+            "(default: inspection.json next to the experiment file)"
+        ),
+    )
+    inspect.set_defaults(run=_inspect)
+
+    discover = commands.add_parser(
+        "discover", help="test for each artifact, fit corrections, write a plan"
+    )
+    discover.add_argument("experiment_file", type=Path, help="the experiment YAML file")
+    discover.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="where to write (default: a cytodxrx folder next to the experiment file)",
+    )
+    discover.add_argument(
+        "--include",
+        action="append",
+        default=[],
+        help="apply this correction even if its test does not find it (repeatable)",
+    )
+    discover.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        help="do not test or fit this correction (repeatable)",
+    )
+    discover.set_defaults(run=_discover)
+
+    apply = commands.add_parser(
+        "apply", help="add the approved corrections to well or cell profiles"
+    )
+    apply.add_argument("correction_plan", type=Path, help="the correction plan file")
+    apply.add_argument("profiles", nargs="+", help="parquet or CSV profile files")
+    apply.add_argument(
+        "--output", required=True, help="the corrected file (.parquet or .csv)"
+    )
+    apply.set_defaults(run=_apply)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line.
+
+    Parameters
+    ----------
+    argv : sequence of str, optional
+        The arguments, without the program name; by default those of the process.
+
+    Returns
+    -------
+    int
+        The exit status: 0 on success.
+    """
+    arguments = build_parser().parse_args(argv)
+    return arguments.run(arguments)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

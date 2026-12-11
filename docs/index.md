@@ -1,17 +1,32 @@
 ```{include} ../README.md
+---
+start-after: </picture>
+relative-docs: docs/
+relative-images:
+---
 ```
 
 ```{toctree}
 :hidden:
-:maxdepth: 2
+:caption: Guide
 
+examples
+inputs
 scope
 concepts
-inputs
 artifacts
+corrections
+statistics
 plan-file
+single-cells
+```
+
+```{toctree}
+:hidden:
+:caption: Reference
+
+python-api
 invariants
-contributing
 glossary
-reference
+contributing
 ```

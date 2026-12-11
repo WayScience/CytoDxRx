@@ -22,6 +22,12 @@ uv run pre-commit run --all-files
 
 # the documentation, with warnings as errors
 uv run --group docs sphinx-build -W -b html docs docs/_build/html
+
+# rerun the example notebook after changing the package (the docs show its outputs)
+uv run --group docs jupyter execute --inplace docs/examples/simulated_experiment.ipynb
+
+# redraw the README animation after changing the package (it shows a real run)
+uv run python docs/make_overview_gif.py
 ```
 
 ## Conventions
@@ -36,7 +42,7 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html
   A fault that survives means a missing test.
 - Make all technical documentation brief, simple, and true.
 - Production code has accurate type hints and numpy-style docstrings that describe every parameter and return value.
-  The API reference is generated from the docstrings, one page per module, so a new module needs no docs edit.
+  The API reference (`docs/python-api.md`) is generated from the docstrings; add a new module there.
 - Tables follow [pycytominer](https://github.com/cytomining/pycytominer) conventions: metadata columns start with `Metadata_`, and features keep their CellProfiler names.
 - The numerical decisions are rule-based and recorded.
   Nothing in the package depends on a language model.
