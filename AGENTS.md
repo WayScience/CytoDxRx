@@ -32,8 +32,9 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html   # docs, warn
     and classes that use them.
 - `tests/`: `tests/test_<module>.py` covers `cytodxrx/<module>.py`; shared fixtures and
   design builders are in `tests/conftest.py`. Parameterize cases of one behavior.
-- `docs/`: Sphinx with MyST markdown. The API reference is generated from docstrings,
-  one page per module, so a new module needs no docs edit.
+- `docs/`: Sphinx (furo theme, myst-nb), published to GitHub Pages on pushes to `main`.
+  `docs/python-api.md` builds the API reference from the docstrings; add a new module
+  there. `docs/examples/` holds notebooks committed after they are run.
 
 ## Conventions
 

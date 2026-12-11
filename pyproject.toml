@@ -50,8 +50,10 @@ dev = [
 docs = [
   # used for theming the docsite
   "furo>=2024.8,<2027",
-  # used for rendering markdown through sphinx
-  "myst-parser>=3,<6",
+  # used for running the example notebook before it is committed
+  "ipykernel>=6",
+  # used for rendering markdown pages and the example notebook
+  "myst-nb>=1.1",
   # used for building the docsite and its API pages from docstrings
   "sphinx>=7.4,<10",
   # used for copy buttons on code blocks
