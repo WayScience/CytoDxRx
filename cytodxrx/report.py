@@ -141,6 +141,7 @@ class _Positions:
 
 
 def _positions(result: "DiscoveryResult") -> _Positions:
+    """Collect what the drawings need from a discover run."""
     run = result.run
     context = run.context
     in_use = context.role != "empty"
@@ -160,6 +161,7 @@ def _positions(result: "DiscoveryResult") -> _Positions:
 
 
 def _header(result: "DiscoveryResult") -> list[str]:
+    """Return the title, the summary sentence and the table of entries."""
     plan = result.plan
     rules = plan.decision_rules
     summary = pd.DataFrame(
@@ -199,6 +201,7 @@ def _header(result: "DiscoveryResult") -> list[str]:
 
 
 def _before_and_after(result: "DiscoveryResult", positions: _Positions) -> list[str]:
+    """Return the drawing of the shared position effect before and after."""
     original = np.nan_to_num(result.profiles[result.run.features].to_numpy(dtype=float))
     grids = {
         "before": positions.shared_effect(original),
@@ -218,6 +221,7 @@ def _before_and_after(result: "DiscoveryResult", positions: _Positions) -> list[
 
 
 def _limitations(inspection: dict) -> list[str]:
+    """Return the limitations of the design that inspect found."""
     limitations = inspection["limitations"]
     parts = ["<h2>Limitations of the design</h2>"]
     differences = pd.DataFrame(limitations["control_well_differences"])
@@ -252,6 +256,7 @@ def _limitations(inspection: dict) -> list[str]:
 def _entry(
     entry: "PlanEntry", artifact: "ArtifactResult", positions: _Positions
 ) -> list[str]:
+    """Return the section of one artifact: evidence, notes, parameters, drawing."""
     css = "proposed" if entry.status == "proposed" else "rejected"
     evidence = entry.evidence
     assumes = (

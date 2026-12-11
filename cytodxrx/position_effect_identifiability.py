@@ -127,70 +127,114 @@ def weaker(first: Identifiability, second: Identifiability) -> Identifiability:
 
 @dataclass(frozen=True)
 class _Wells:
-    """The wells in use of one plate per plate layout, with their biology."""
+    """The wells in use of one plate per plate layout, with their biology.
+
+    Plates of one layout hold the same thing in every well, so one plate stands
+    for each layout. Each attribute has one entry per well.
+    """
 
     layout: list[int]
     row: list[int]
+    """Zero-based."""
     column: list[int]
+    """Zero-based."""
     is_control: list[bool]
     biology: list[str]
     """The same text for the same control or compound on the same kind of cells."""
     kind: list[str]
-    """The kind of cells."""
+    """The kind of cells, from the biology columns; empty without them."""
 
 
-class _Links:
-    """Union-find over groups, to see which groups can be compared."""
+class _LinkedGroups:
+    """Which groups of positions are linked, directly or through other groups.
+
+    A union-find: each group points to a representative, and linking two groups
+    makes their representatives the same.
+    """
 
     def __init__(self, groups: set[Hashable]) -> None:
-        self.parent = {group: group for group in groups}
+        """Start with every group linked only to itself."""
+        self.representative = {group: group for group in groups}
 
     def find(self, group: Hashable) -> Hashable:
-        while self.parent[group] != group:
-            self.parent[group] = self.parent[self.parent[group]]
-            group = self.parent[group]
+        """Return the representative of a group's linked set."""
+        while self.representative[group] != group:
+            # point each group visited at its grandparent, to keep paths short
+            self.representative[group] = self.representative[self.representative[group]]
+            group = self.representative[group]
         return group
 
     def link(self, groups: set[Hashable]) -> None:
-        ordered = list(groups)
-        for group in ordered[1:]:
-            self.parent[self.find(group)] = self.find(ordered[0])
+        """Link all of these groups together."""
+        members = list(groups)
+        for group in members[1:]:
+            self.representative[self.find(group)] = self.find(members[0])
 
-    def connected(self) -> bool:
-        return len({self.find(group) for group in self.parent}) == 1
+    def all_linked(self) -> bool:
+        """Say whether every group is linked to every other."""
+        return len({self.find(group) for group in self.representative}) == 1
 
 
 def _grade(
-    wells: _Wells, group_of: list[Hashable], keep: list[bool]
+    wells: _Wells, group_of_each_well: list[Hashable], compared: list[bool]
 ) -> Identifiability:
-    """Grade a comparison of groups over the kept wells."""
-    kept = [i for i, k in enumerate(keep) if k]
-    groups = {group_of[i] for i in kept}
+    """Grade a comparison of groups of positions over the compared wells.
+
+    Parameters
+    ----------
+    wells : _Wells
+        The wells in use.
+    group_of_each_well : list
+        The group of each well, such as its row.
+    compared : list of bool
+        Which wells take part in the comparison.
+
+    Returns
+    -------
+    Identifiability
+        By design when the same biology links every group, under an assumption
+        when compound placement completes the links, and not identifiable
+        otherwise (or with fewer than two groups).
+    """
+    compared_wells = [index for index, keep in enumerate(compared) if keep]
+    groups = {group_of_each_well[index] for index in compared_wells}
     if len(groups) < _GROUPS_TO_COMPARE:
         return Identifiability.NOT_IDENTIFIABLE
-    links = _Links(groups)
-    by_biology: dict[str, set[Hashable]] = {}
-    for i in kept:
-        by_biology.setdefault(wells.biology[i], set()).add(group_of[i])
-    for linked in by_biology.values():
-        links.link(linked)
-    if links.connected():
+    linked = _LinkedGroups(groups)
+
+    # by design: the same control or compound on the same cells links its groups
+    groups_by_biology: dict[str, set[Hashable]] = {}
+    for index in compared_wells:
+        groups_by_biology.setdefault(wells.biology[index], set()).add(
+            group_of_each_well[index]
+        )
+    for groups_with_this_biology in groups_by_biology.values():
+        linked.link(groups_with_this_biology)
+    if linked.all_linked():
         return Identifiability.BY_DESIGN
-    # compounds on one kind of cells, placed differently across layouts
-    placements: dict[str, dict[int, set[tuple[Hashable, str]]]] = {}
-    for i in kept:
-        if not wells.is_control[i]:
-            placements.setdefault(wells.kind[i], {}).setdefault(
-                wells.layout[i], set()
-            ).add((group_of[i], wells.biology[i]))
-    for by_layout in placements.values():
-        if (
-            len(by_layout) >= _GROUPS_TO_COMPARE
-            and len({frozenset(placed) for placed in by_layout.values()})
-            >= _GROUPS_TO_COMPARE
-        ):
-            links.link({group for placed in by_layout.values() for group, _ in placed})
-    if links.connected():
+
+    # under an assumption: compound wells on one kind of cells link their groups
+    # when which compound sits in which group changes between plate layouts
+    placements_by_kind: dict[str, dict[int, set[tuple[Hashable, str]]]] = {}
+    for index in compared_wells:
+        if wells.is_control[index]:
+            continue
+        placements_by_kind.setdefault(wells.kind[index], {}).setdefault(
+            wells.layout[index], set()
+        ).add((group_of_each_well[index], wells.biology[index]))
+    for placement_by_layout in placements_by_kind.values():
+        distinct_placements = {
+            frozenset(placement) for placement in placement_by_layout.values()
+        }
+        if len(distinct_placements) >= _GROUPS_TO_COMPARE:
+            linked.link(
+                {
+                    group
+                    for placement in placement_by_layout.values()
+                    for group, _ in placement
+                }
+            )
+    if linked.all_linked():
         return Identifiability.UNDER_ASSUMPTION
     return Identifiability.NOT_IDENTIFIABLE
 
@@ -198,9 +242,12 @@ def _grade(
 def _wells_in_use(
     experiment: Experiment, kind_by_well: dict[tuple[str, str], str]
 ) -> _Wells:
+    """Collect the wells in use of one plate per layout, with their biology."""
     design = experiment.design
-    layouts = find_plate_layouts(design).set_index(PLATE).squeeze("columns")
-    first_plates = set(layouts.reset_index().drop_duplicates(layouts.name)[PLATE])
+    layout_by_plate = find_plate_layouts(design).set_index(PLATE).squeeze("columns")
+    first_plates = set(
+        layout_by_plate.reset_index().drop_duplicates(layout_by_plate.name)[PLATE]
+    )
     wells = design[
         design[PLATE].isin(first_plates) & (design[ROLE] != Role.EMPTY.value)
     ]
@@ -209,6 +256,7 @@ def _wells_in_use(
         for platemap, well in zip(wells["Metadata_Platemap"], wells[WELL], strict=True)
     ]
     is_control = (wells[ROLE] == Role.CONTROL.value).tolist()
+    # a control is named by its control value, or by its solvent when it has none
     substance = [
         f"control {compound if isinstance(compound, str) else solvent}"
         if control
@@ -218,44 +266,54 @@ def _wells_in_use(
         )
     ]
     return _Wells(
-        layout=wells[PLATE].map(layouts).astype(int).tolist(),
+        layout=wells[PLATE].map(layout_by_plate).astype(int).tolist(),
         row=[row_index(label) for label in wells[ROW]],
         column=[int(column) - 1 for column in wells[COLUMN]],
         is_control=is_control,
-        biology=[f"{s} | {k}" for s, k in zip(substance, kinds, strict=True)],
+        biology=[
+            f"{name} | {kind}" for name, kind in zip(substance, kinds, strict=True)
+        ],
         kind=kinds,
     )
 
 
 def _grade_all(wells: _Wells, plate_format: PlateFormat) -> dict[str, Identifiability]:
-    """Grade every position effect."""
-    n = len(wells.row)
-    everything = [True] * n
+    """Grade every position effect; the groups are listed at the top of the module."""
+    every_well = [True] * len(wells.row)
+    is_compound = [not control for control in wells.is_control]
     compound_columns = {
-        c for c, ctl in zip(wells.column, wells.is_control, strict=True) if not ctl
+        column
+        for column, compound in zip(wells.column, is_compound, strict=True)
+        if compound
     }
     control_columns = {
-        c for c, ctl in zip(wells.column, wells.is_control, strict=True) if ctl
+        column
+        for column, control in zip(wells.column, wells.is_control, strict=True)
+        if control
     }
-    control_only = control_columns - compound_columns
-    in_control_only = [c in control_only for c in wells.column]
+    control_only_columns = control_columns - compound_columns
+    in_control_only_column = [column in control_only_columns for column in wells.column]
+    outer_or_interior = [
+        "outer" if outer else "interior" for outer in in_control_only_column
+    ]
     last_row, last_column = plate_format.n_rows - 1, plate_format.n_columns - 1
     positions = list(zip(wells.row, wells.column, strict=True))
 
     def grade(
-        group_of: list[Hashable], keep: list[bool] = everything
+        group_of_each_well: list[Hashable], compared: list[bool] = every_well
     ) -> Identifiability:
-        return _grade(wells, group_of, keep)
+        """Grade a grouping of the wells, over every well unless told otherwise."""
+        return _grade(wells, group_of_each_well, compared)
 
-    against_interior = ["outer" if outer else "interior" for outer in in_control_only]
-    is_compound = [not ctl for ctl in wells.is_control]
     return {
-        "control_column_offset": grade(wells.column, in_control_only),
+        "control_column_offset": grade(wells.column, in_control_only_column),
         "control_interior_offset": (
-            grade(against_interior)
-            if control_only and compound_columns
+            grade(outer_or_interior)
+            if control_only_columns and compound_columns
             else Identifiability.NOT_IDENTIFIABLE
         ),
+        # the tilt corrects controls by row only, so its columns are those of the
+        # compound wells
         "tilt": weaker(grade(wells.row), grade(wells.column, is_compound)),
         "row_parity": grade([row % 2 for row in wells.row]),
         "column_parity": grade([column % 2 for column in wells.column]),

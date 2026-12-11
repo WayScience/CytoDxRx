@@ -172,6 +172,7 @@ def _clean(value: object) -> str | None:
 def _require_columns(
     table: pd.DataFrame, names: Collection[str | None], what: str
 ) -> None:
+    """Raise a DesignError naming the columns that a table lacks."""
     missing = [name for name in names if name is not None and name not in table.columns]
     if missing:
         msg = f"{what} has no column {missing}; it has {list(table.columns)}"

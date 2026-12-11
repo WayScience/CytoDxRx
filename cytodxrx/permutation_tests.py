@@ -15,17 +15,24 @@ from cytodxrx.decision_rules import N_PERMUTATIONS, RANDOM_SEED
 def _between_group_share(
     centered: list[np.ndarray], labels: list[np.ndarray], n_groups: int
 ) -> float:
-    """Return the mean over features of the between-group share of the variance."""
+    """Return the mean over features of the between-group share of the variance.
+
+    Each block's values are centered on the block mean, so the total sum of squares
+    of a block is the sum of its squared values, and the between-group sum of
+    squares is the sum over groups of ``(group sum) ** 2 / (group size)``.
+    """
     between = 0.0
     total = 0.0
-    for values, group in zip(centered, labels, strict=True):
-        indicator = np.zeros((len(group), n_groups))
-        indicator[np.arange(len(group)), group] = 1.0
-        counts = indicator.sum(axis=0)
-        sums = indicator.T @ values
-        present = counts > 0
-        between = between + (sums[present] ** 2 / counts[present, None]).sum(axis=0)
-        total = total + (values**2).sum(axis=0)
+    for block_values, block_groups in zip(centered, labels, strict=True):
+        membership = np.zeros((len(block_groups), n_groups))
+        membership[np.arange(len(block_groups)), block_groups] = 1.0
+        group_sizes = membership.sum(axis=0)
+        group_sums = membership.T @ block_values
+        present = group_sizes > 0
+        between = between + (group_sums[present] ** 2 / group_sizes[present, None]).sum(
+            axis=0
+        )
+        total = total + (block_values**2).sum(axis=0)
     usable = total > 0
     if not usable.any():
         return 0.0

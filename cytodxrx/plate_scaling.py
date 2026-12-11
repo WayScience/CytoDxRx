@@ -132,6 +132,7 @@ class PlateScale:
 def _control_wells_by_plate(
     plate_of_each_well: np.ndarray, is_control: np.ndarray
 ) -> dict[str, np.ndarray]:
+    """Return the control wells of each plate, raising if a plate has too few."""
     plates = pd.unique(plate_of_each_well)
     controls = {
         plate: np.where((plate_of_each_well == plate) & is_control)[0]

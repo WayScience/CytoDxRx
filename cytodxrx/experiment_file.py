@@ -91,6 +91,7 @@ class ExperimentFile:
 
 
 def _require_mapping(value: object, what: str) -> dict:
+    """Return ``value`` if it is a mapping, else raise an ExperimentFileError."""
     if not isinstance(value, dict):
         msg = f"{what} must be a mapping, got {value!r}"
         raise ExperimentFileError(msg)
@@ -98,6 +99,7 @@ def _require_mapping(value: object, what: str) -> dict:
 
 
 def _check_keys(table: dict, required: set[str], optional: set[str], what: str) -> None:
+    """Raise an ExperimentFileError for missing or unknown keys."""
     missing = sorted(required - set(table))
     unknown = sorted(set(table) - required - optional)
     if missing:
@@ -110,6 +112,7 @@ def _check_keys(table: dict, required: set[str], optional: set[str], what: str) 
 
 
 def _profile_paths(spec: object, base: Path) -> tuple[Path, ...]:
+    """Turn the ``profiles`` entry (a file, a list or globs) into absolute paths."""
     if spec is None:
         return ()
     specs = spec if isinstance(spec, list) else [spec]

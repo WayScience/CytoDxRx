@@ -80,6 +80,7 @@ def _grades(inspection: dict) -> dict[str, tuple[str, list[str]]]:
 
 
 def _evidence_dict(evidence: Evidence) -> dict:
+    """Turn evidence into plain values for the YAML plan."""
     return {
         "statistic": float(evidence.statistic),
         "null_mean": float(evidence.null_mean),
@@ -145,6 +146,7 @@ def discover_corrections(
         )
 
     def apply_when(name: str, evidence: Evidence) -> bool:
+        """Apply an identifiable artifact when its test finds it or it is included."""
         identifiable = grades[name][0] != "not_identifiable"
         return identifiable and (found(evidence) or name in include)
 

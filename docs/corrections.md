@@ -9,6 +9,9 @@ CytoDxRx corrects four technical artifacts, always in this order:
 | 3     | `cell_count`              | plate-scaled | removes one slope per feature against the log cell count, fitted on the control wells                   |
 | 4     | `tilt`                    | plate-scaled | removes a shared row-plus-column map scaled by one amplitude per plate layout, shrunk toward the others |
 
+A correction is proposed only when its test finds the artifact and the design can separate it from biology ([identifiability](artifacts.md)).
+The control-to-interior offset, for example, can be separated only when controls also sit in the compound columns; when the controls sit only in their own columns, mapping them onto the compounds could remove the difference between compound and vehicle, so it is not proposed.
+
 Every correction is a constant per well and feature that is added to the profiles, in their original units.
 The plate-scaled corrections work on values centered on each plate's control median and divided by 1.4826 times the control MAD, with one scale fitted after the two control-column corrections; their shifts are multiplied back by that scale.
 Features that do not vary in the controls of every plate are left out of the plate-scaled corrections, and features with a value that is not finite are left out of all of them.

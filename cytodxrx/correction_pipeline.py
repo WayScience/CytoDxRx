@@ -174,6 +174,7 @@ class _PlateScaledUnits:
     """The plate scale of a run, fitted once when the first scaled correction runs."""
 
     def __init__(self, context: CorrectionContext, finite_columns: np.ndarray) -> None:
+        """Hold the context and the finite features; the scale is fitted later."""
         self.context = context
         self.finite_columns = finite_columns
         self.in_use = context.role != "empty"
@@ -260,6 +261,8 @@ def run_corrections(  # noqa: PLR0913 - two keyword-only options
         profiles, experiment, features, cell_count_column
     )
     values = profiles[features].to_numpy(dtype=float)
+    # empty wells are never used or corrected; a feature with a value that is
+    # not finite in a well in use is left out of every correction
     in_use = context.role != "empty"
     finite_features = np.isfinite(values[in_use]).all(axis=0)
     finite_columns = np.where(finite_features)[0]
@@ -271,6 +274,8 @@ def run_corrections(  # noqa: PLR0913 - two keyword-only options
         correction = correction_class(name)()
         is_scaled = correction.units == PLATE_SCALED_UNITS
         if is_scaled:
+            # the scale is fitted once, on the values left by the corrections so
+            # far, and shared by every plate-scaled correction
             scaled_units.fit(current)
             columns = scaled_units.columns
             work = scaled_units.to_scaled(current)
@@ -314,6 +319,7 @@ def run_corrections(  # noqa: PLR0913 - two keyword-only options
             )
         )
         if apply_it:
+            # the next correction is tested and fitted on the corrected values
             current = current + full_shift
             applied.append(name)
     return CorrectionRun(

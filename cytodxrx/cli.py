@@ -23,6 +23,7 @@ from cytodxrx.inspect_design import (
 
 
 def _inspect(arguments: argparse.Namespace) -> int:
+    """Run ``cytodxrx inspect``: write the inspection and print a summary."""
     experiment_file = read_experiment_file(arguments.experiment_file)
     summary = inspect_experiment(experiment_file)
     output = arguments.output or experiment_file.path.with_name("inspection.json")
@@ -33,6 +34,7 @@ def _inspect(arguments: argparse.Namespace) -> int:
 
 
 def _discover(arguments: argparse.Namespace) -> int:
+    """Run ``cytodxrx discover``: write the plan, tables and report, list entries."""
     from cytodxrx.discover import discover_corrections  # noqa: PLC0415
 
     experiment_file = read_experiment_file(arguments.experiment_file)
@@ -59,6 +61,7 @@ def _discover(arguments: argparse.Namespace) -> int:
 
 
 def _apply(arguments: argparse.Namespace) -> int:
+    """Run ``cytodxrx apply``: write the corrected profiles and their provenance."""
     from cytodxrx.profiles_io import read_profiles  # noqa: PLC0415
 
     output = Path(arguments.output)

@@ -63,13 +63,19 @@ def _centered_within(values: np.ndarray, keys: list[np.ndarray]) -> np.ndarray:
     return values - frame.groupby(keys).transform("mean").to_numpy()
 
 
-def _clipped_to_plate_quantiles(z: np.ndarray, plates: np.ndarray) -> np.ndarray:
-    """Clip a covariate to its plate's winsorizing quantiles."""
+def _clipped_to_plate_quantiles(
+    covariate: np.ndarray, plates: np.ndarray
+) -> np.ndarray:
+    """Clip a covariate to the 5th and 95th percentiles of its plate.
+
+    A few nearly empty or overgrown wells would otherwise be extrapolated far
+    beyond the counts the slope was fitted on.
+    """
     low, high = CELL_COUNT_WINSOR_QUANTILES
-    quantiles = pd.Series(z).groupby(plates).quantile([low, high]).unstack()
+    quantiles = pd.Series(covariate).groupby(plates).quantile([low, high]).unstack()
     lower = pd.Series(plates).map(quantiles[low]).to_numpy()
     upper = pd.Series(plates).map(quantiles[high]).to_numpy()
-    return np.clip(z, lower, upper)
+    return np.clip(covariate, lower, upper)
 
 
 def _control_covariate(
@@ -77,15 +83,23 @@ def _control_covariate(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return the counted control wells and their centered log count.
 
-    The log count is centered within plate and column, and not clipped.
+    The log count is centered within plate and column, and not clipped, so that
+    only count differences between control wells of one plate and column, which
+    hold the same substance, inform the slope.
     """
-    wells = np.where(context.is_control & np.isfinite(log_count))[0]
-    keys = [context.plate[wells], context.column[wells]]
-    centered = (
-        log_count[wells]
-        - pd.Series(log_count[wells]).groupby(keys).transform("mean").to_numpy()
+    counted_controls = np.where(context.is_control & np.isfinite(log_count))[0]
+    plate_and_column = [
+        context.plate[counted_controls],
+        context.column[counted_controls],
+    ]
+    centered_log_count = (
+        log_count[counted_controls]
+        - pd.Series(log_count[counted_controls])
+        .groupby(plate_and_column)
+        .transform("mean")
+        .to_numpy()
     )
-    return wells, centered
+    return counted_controls, centered_log_count
 
 
 @register_correction
@@ -116,33 +130,42 @@ class CellCountAdjustment(Correction):
             The permutation test, or untested without enough counted controls.
         """
         log_count = log_cell_count(context)
-        wells, z = _control_covariate(context, log_count)
-        if len(wells) < MIN_CONTROL_WELLS_PER_PLATE or not np.any(z != 0):
+        counted_controls, centered_log_count = _control_covariate(context, log_count)
+        if len(counted_controls) < MIN_CONTROL_WELLS_PER_PLATE or not np.any(
+            centered_log_count != 0
+        ):
             return Evidence.untested("no cell counts of control wells to compare with")
-        keys = [context.plate[wells], context.column[wells]]
-        y = _centered_within(values[wells], keys)
-        y_energy = (y**2).sum(axis=0)
-        usable = y_energy > 0
-        y, y_energy = y[:, usable], y_energy[usable]
-        z_energy = (z**2).sum()
+        plate_and_column = [
+            context.plate[counted_controls],
+            context.column[counted_controls],
+        ]
+        centered_features = _centered_within(values[counted_controls], plate_and_column)
+        feature_energy = (centered_features**2).sum(axis=0)
+        varies = feature_energy > 0
+        centered_features = centered_features[:, varies]
+        feature_energy = feature_energy[varies]
+        count_energy = (centered_log_count**2).sum()
 
-        def mean_r2(covariate: np.ndarray) -> float:
-            return float(np.mean((covariate @ y) ** 2 / (z_energy * y_energy)))
+        def mean_squared_correlation(log_counts: np.ndarray) -> float:
+            """Average over features of the squared correlation with the counts."""
+            covariance = log_counts @ centered_features
+            return float(np.mean(covariance**2 / (count_energy * feature_energy)))
 
-        groups = list(
-            pd.DataFrame({"p": keys[0], "c": keys[1]})
-            .groupby(["p", "c"])
+        plate_column_groups = list(
+            pd.DataFrame({"plate": plate_and_column[0], "column": plate_and_column[1]})
+            .groupby(["plate", "column"])
             .indices.values()
         )
         rng = np.random.default_rng(RANDOM_SEED)
         null = np.empty(N_PERMUTATIONS)
         for draw in range(N_PERMUTATIONS):
-            shuffled = z.copy()
-            for index in groups:
-                shuffled[index] = z[rng.permutation(index)]
-            null[draw] = mean_r2(shuffled)
+            # shuffling within plate and column keeps each group's centered counts
+            shuffled = centered_log_count.copy()
+            for members in plate_column_groups:
+                shuffled[members] = centered_log_count[rng.permutation(members)]
+            null[draw] = mean_squared_correlation(shuffled)
         return permutation_evidence(
-            mean_r2(z),
+            mean_squared_correlation(centered_log_count),
             null,
             "squared correlation between the log cell count and the features of "
             "control wells, within plate and column",
@@ -161,8 +184,8 @@ class CellCountAdjustment(Correction):
         Returns
         -------
         cytodxrx.correction.FittedCorrection
-            The shift ``-slope * z`` in plate-scaled units, and a table of the
-            slopes.
+            The shift ``-slope * covariate`` in plate-scaled units, and a table of
+            the slopes.
 
         Raises
         ------
@@ -170,33 +193,43 @@ class CellCountAdjustment(Correction):
             Without cell counts for at least three control wells.
         """
         log_count = log_cell_count(context)
-        control_wells, z_control_raw = _control_covariate(context, log_count)
-        if len(control_wells) < MIN_CONTROL_WELLS_PER_PLATE:
+        counted_controls, centered_log_count = _control_covariate(context, log_count)
+        if len(counted_controls) < MIN_CONTROL_WELLS_PER_PLATE:
             msg = "fewer than three control wells have a cell count"
             raise ValueError(msg)
-        keys = [context.plate[control_wells], context.column[control_wells]]
-        y = _centered_within(values[control_wells], keys)
-        slope = (z_control_raw[:, None] * y).sum(axis=0) / (z_control_raw**2).sum()
+        plate_and_column = [
+            context.plate[counted_controls],
+            context.column[counted_controls],
+        ]
+        centered_features = _centered_within(values[counted_controls], plate_and_column)
+        # least-squares slope through the origin, one per feature
+        slope = (centered_log_count[:, None] * centered_features).sum(axis=0) / (
+            centered_log_count**2
+        ).sum()
 
-        z = np.zeros(context.n_wells)
-        compound_wells = np.where(context.is_compound & np.isfinite(log_count))[0]
-        if len(compound_wells):
-            plates = context.plate[compound_wells]
-            centered = (
-                log_count[compound_wells]
-                - pd.Series(log_count[compound_wells])
+        # the covariate of each well: compound wells against their plate's compound
+        # wells, control wells within plate and column; both clipped per plate
+        covariate = np.zeros(context.n_wells)
+        counted_compounds = np.where(context.is_compound & np.isfinite(log_count))[0]
+        if len(counted_compounds):
+            plates = context.plate[counted_compounds]
+            plate_centered = (
+                log_count[counted_compounds]
+                - pd.Series(log_count[counted_compounds])
                 .groupby(plates)
                 .transform("mean")
                 .to_numpy()
             )
-            z[compound_wells] = _clipped_to_plate_quantiles(centered, plates)
-        z[control_wells] = _clipped_to_plate_quantiles(
-            z_control_raw, context.plate[control_wells]
+            covariate[counted_compounds] = _clipped_to_plate_quantiles(
+                plate_centered, plates
+            )
+        covariate[counted_controls] = _clipped_to_plate_quantiles(
+            centered_log_count, context.plate[counted_controls]
         )
-        shift = -np.outer(z, slope)
-        counted = np.isfinite(log_count) & (context.is_compound | context.is_control)
+        shift = -np.outer(covariate, slope)
+        in_use = context.is_compound | context.is_control
+        uncounted = int((in_use & ~np.isfinite(log_count)).sum())
         notes = []
-        uncounted = int(((context.is_compound | context.is_control) & ~counted).sum())
         if uncounted:
             notes.append(f"{uncounted} wells have no cell count and are not corrected")
         return FittedCorrection(

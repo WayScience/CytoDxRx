@@ -39,15 +39,18 @@ def _row_plus_column_means(
     n_rows: int,
     n_columns: int,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Mean profile of each row, and of each column after the row means."""
+    """Return the mean profile of each row, and of each column after the rows.
+
+    Rows and columns without profiles get a mean of 0, so they predict nothing.
+    """
     n_features = profiles.shape[1]
     row_mean = np.zeros((n_rows, n_features))
-    for k in np.unique(rows):
-        row_mean[k] = profiles[rows == k].mean(axis=0)
+    for row in np.unique(rows):
+        row_mean[row] = profiles[rows == row].mean(axis=0)
     without_rows = profiles - row_mean[rows]
     column_mean = np.zeros((n_columns, n_features))
-    for k in np.unique(columns):
-        column_mean[k] = without_rows[columns == k].mean(axis=0)
+    for column in np.unique(columns):
+        column_mean[column] = without_rows[columns == column].mean(axis=0)
     return row_mean, column_mean
 
 
@@ -80,11 +83,12 @@ def held_out_map_test(
     layouts = list(dict.fromkeys(profiles.layouts))
     if len(layouts) < MIN_LAYOUTS:
         return Evidence.untested("needs compound wells in two plate layouts")
+    # center each layout, so a layout's overall level is not a position effect
     centered = profiles.values.copy()
     for layout in layouts:
         members = profiles.layouts == layout
         centered[members] -= centered[members].mean(axis=0)
-    cross_products = []
+    agreements = []
     numerator = 0.0
     predicted_energy = 0.0
     observed_energy = 0.0
@@ -102,9 +106,12 @@ def held_out_map_test(
             row_mean[profiles.rows[held_out]] + column_mean[profiles.columns[held_out]]
         )
         observed = centered[held_out]
-        cross = predicted @ observed.T
-        cross_products.append(cross)
-        numerator += float(np.trace(cross))
+        # agreement[i, j] is the dot product of the prediction for position i with
+        # the profile observed at position j; the observed statistic sums its
+        # diagonal, and a permutation sums a shuffled diagonal
+        agreement = predicted @ observed.T
+        agreements.append(agreement)
+        numerator += float(np.trace(agreement))
         predicted_energy += float((predicted**2).sum())
         observed_energy += float((observed**2).sum())
     denominator = np.sqrt(predicted_energy * observed_energy)
@@ -114,9 +121,9 @@ def held_out_map_test(
     null = np.empty(n_permutations)
     for draw in range(n_permutations):
         total = 0.0
-        for cross in cross_products:
-            order = rng.permutation(cross.shape[0])
-            total += float(cross[order, np.arange(cross.shape[0])].sum())
+        for agreement in agreements:
+            order = rng.permutation(agreement.shape[0])
+            total += float(agreement[order, np.arange(agreement.shape[0])].sum())
         null[draw] = total / denominator
     return permutation_evidence(
         numerator / denominator,

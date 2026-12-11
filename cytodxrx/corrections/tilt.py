@@ -60,6 +60,7 @@ from cytodxrx.decision_rules import (
     RANDOM_SEED,
     TILT_BACKFIT_ITERATIONS,
 )
+from cytodxrx.plate import row_label
 
 WINSOR_ROBUST_DEVIATIONS = 3.0
 
@@ -295,7 +296,19 @@ def shrink_amplitude(
 
 @dataclass(frozen=True)
 class CompoundProfiles:
-    """Replicate-averaged compound profiles with their positions and layouts."""
+    """Replicate-averaged compound profiles with their positions and layouts.
+
+    Attributes
+    ----------
+    values : numpy.ndarray
+        Profiles by features.
+    rows : numpy.ndarray
+        The zero-based row of each profile.
+    columns : numpy.ndarray
+        The zero-based column of each profile.
+    layouts : numpy.ndarray
+        The plate layout number of each profile.
+    """
 
     values: np.ndarray
     rows: np.ndarray
@@ -325,6 +338,11 @@ def compound_profiles(
         and column (in order of first appearance).
         ``layout_well``: average per plate layout and well (sorted), then center
         each plate layout.
+    compound_pattern : str, optional
+        A regular expression whose first group is the part of the compound
+        identifier to group by, for example the BRD identifier without its batch
+        suffix, to group batches of one compound; by default the whole identifier.
+        Used only with ``compound_position``.
 
     Returns
     -------
@@ -332,10 +350,13 @@ def compound_profiles(
         The profiles, their zero-based rows and columns, and their layouts.
     """
     if replicate_grouping == "compound_position":
-        y = values[wells]
-        y = (
-            y
-            - pd.DataFrame(y).groupby(context.plate[wells]).transform("mean").to_numpy()
+        well_values = values[wells]
+        plate_centered = (
+            well_values
+            - pd.DataFrame(well_values)
+            .groupby(context.plate[wells])
+            .transform("mean")
+            .to_numpy()
         )
         compound = pd.Series(context.compound[wells], dtype=object)
         if compound_pattern is not None:
@@ -347,24 +368,26 @@ def compound_profiles(
                 "column": context.column[wells],
             }
         )
-        group = (
+        # one profile per compound and position, numbered in order of appearance
+        # (the order matters: the bootstrap draws profiles by number)
+        profile_number = (
             keys.groupby(["compound", "row", "column"], sort=False).ngroup().to_numpy()
         )
-        n_groups = group.max() + 1
-        totals = np.zeros((n_groups, y.shape[1]))
-        np.add.at(totals, group, y)
-        averaged = totals / np.bincount(group, minlength=n_groups)[:, None]
-        first = (
-            pd.DataFrame({"g": group, "index": wells})
-            .drop_duplicates("g")
-            .sort_values("g")["index"]
+        n_profiles = profile_number.max() + 1
+        totals = np.zeros((n_profiles, plate_centered.shape[1]))
+        np.add.at(totals, profile_number, plate_centered)
+        averaged = totals / np.bincount(profile_number, minlength=n_profiles)[:, None]
+        first_well_of_profile = (
+            pd.DataFrame({"profile": profile_number, "well_index": wells})
+            .drop_duplicates("profile")
+            .sort_values("profile")["well_index"]
             .to_numpy()
         )
         return CompoundProfiles(
             averaged,
-            context.row[first],
-            context.column[first] - 1,
-            context.plate_layout[first],
+            context.row[first_well_of_profile],
+            context.column[first_well_of_profile] - 1,
+            context.plate_layout[first_well_of_profile],
         )
     if replicate_grouping == "layout_well":
         frame = pd.DataFrame(values[wells])
@@ -372,7 +395,7 @@ def compound_profiles(
         frame["well"] = context.well[wells]
         averaged = frame.groupby(["layout", "well"]).mean()
         averaged = averaged - averaged.groupby(level="layout").transform("mean")
-        index = averaged.index.to_frame(index=False)
+        layout_and_well = averaged.index.to_frame(index=False)
         position = (
             pd.DataFrame(
                 {
@@ -386,9 +409,9 @@ def compound_profiles(
         )
         return CompoundProfiles(
             averaged.to_numpy(dtype=float),
-            position.loc[index["well"], "row"].to_numpy(),
-            position.loc[index["well"], "column"].to_numpy() - 1,
-            index["layout"].to_numpy(),
+            position.loc[layout_and_well["well"], "row"].to_numpy(),
+            position.loc[layout_and_well["well"], "column"].to_numpy() - 1,
+            layout_and_well["layout"].to_numpy(),
         )
     msg = f"unknown replicate_grouping {replicate_grouping!r}"
     raise ValueError(msg)
@@ -428,6 +451,7 @@ class TiltCorrection(Correction):
         min_cells: int | None = None,
         compound_pattern: str | None = None,
     ) -> None:
+        """Store the options; see the class docstring."""
         self.map_method = map_method
         self.amplitude_method = amplitude_method
         self.replicate_grouping = replicate_grouping
@@ -436,7 +460,11 @@ class TiltCorrection(Correction):
         self.compound_pattern = compound_pattern
 
     def _fitting_wells(self, context: CorrectionContext) -> np.ndarray:
-        """Return the compound wells that the map is fitted on."""
+        """Return the compound wells that the map is fitted on.
+
+        When cell counts are given, wells without a count are left out (as pccma
+        did), and with ``min_cells`` so are wells with fewer cells.
+        """
         use = context.is_compound.copy()
         counted = np.isfinite(context.cell_count) & (context.cell_count > 0)
         if counted.any():
@@ -557,8 +585,10 @@ class TiltCorrection(Correction):
         )
         tilt_map = self.fit_map(profiles, context)
 
+        # one amplitude per layout, with a bootstrap standard error; the layouts
+        # are visited in a fixed order because they share one random generator
         rng = np.random.default_rng(RANDOM_SEED)
-        raw: dict[Hashable, tuple[float, float, int]] = {}
+        raw_amplitudes: dict[Hashable, tuple[float, float, int]] = {}
         layout_order = (
             sorted(set(profiles.layouts))
             if self.replicate_grouping == "layout_well"
@@ -569,12 +599,12 @@ class TiltCorrection(Correction):
             if len(layout_wells) == 0:
                 continue
             if self.replicate_grouping == "layout_well":
-                keep = profiles.layouts == layout
+                in_layout = profiles.layouts == layout
                 layout_profiles = CompoundProfiles(
-                    profiles.values[keep],
-                    profiles.rows[keep],
-                    profiles.columns[keep],
-                    profiles.layouts[keep],
+                    profiles.values[in_layout],
+                    profiles.rows[in_layout],
+                    profiles.columns[in_layout],
+                    profiles.layouts[in_layout],
                 )
             else:
                 layout_profiles = compound_profiles(
@@ -586,20 +616,31 @@ class TiltCorrection(Correction):
                 )
             map_values = tilt_map.at(layout_profiles.rows, layout_profiles.columns)
             if not (map_values * map_values).sum() > 0:
-                continue
-            n = len(layout_profiles.values)
-            boots = [
+                continue  # the map is 0 at every position of this layout
+            n_profiles = len(layout_profiles.values)
+            bootstrap_amplitudes = [
                 self.amplitude(layout_profiles.values[draw], map_values[draw])
-                for draw in (rng.integers(0, n, n) for _ in range(N_BOOTSTRAP))
+                for draw in (
+                    rng.integers(0, n_profiles, n_profiles) for _ in range(N_BOOTSTRAP)
+                )
             ]
-            raw[layout] = (
+            raw_amplitudes[layout] = (
                 self.amplitude(layout_profiles.values, map_values),
-                float(np.std(boots)),
-                n,
+                float(np.std(bootstrap_amplitudes)),
+                n_profiles,
             )
 
-        errors = {layout: (value[0], value[1]) for layout, value in raw.items()}
-        shrunk = {layout: shrink_amplitude(errors, layout) for layout in raw}
+        amplitude_and_error = {
+            layout: (amplitude, error)
+            for layout, (amplitude, error, _) in raw_amplitudes.items()
+        }
+        shrunk = {
+            layout: shrink_amplitude(amplitude_and_error, layout)
+            for layout in raw_amplitudes
+        }
+
+        # the effect of every well in use: the shrunk amplitude of its layout times
+        # the map; a layout without an amplitude is not corrected
         compound_columns = np.array(context.compound_columns) - 1
         effect = np.zeros_like(values)
         in_use = context.role != "empty"
@@ -608,23 +649,29 @@ class TiltCorrection(Correction):
             in_layout = (context.plate_layout == layout) & in_use
             rows = context.row[in_layout]
             columns = context.column[in_layout] - 1
-            full = tilt_map.at(rows, columns)
+            map_at_wells = tilt_map.at(rows, columns)
             if self.control_effect == "row_only":
+                # wells outside the compound columns (the control columns) get the
+                # row part only: no compound sits there, so their column level
+                # was not estimated
                 outside = ~np.isin(columns, compound_columns)
                 row_part = tilt_map.row_level[rows] - tilt_map.center
-                full[outside] = row_part[outside]
-                # only compound and control wells are corrected, as in pccma
-                roles = context.role[in_layout]
-                full[(roles != "compound") & (roles != "control")] = 0.0
-            effect[in_layout] = amplitude * full
+                map_at_wells[outside] = row_part[outside]
+            effect[in_layout] = amplitude * map_at_wells
 
         amplitudes = pd.DataFrame(
             [
                 {
                     "Metadata_Plate_Layout": layout,
-                    "compound_profiles": raw[layout][2] if layout in raw else 0,
-                    "raw_amplitude": raw[layout][0] if layout in raw else np.nan,
-                    "standard_error": raw[layout][1] if layout in raw else np.nan,
+                    "compound_profiles": raw_amplitudes[layout][2]
+                    if layout in raw_amplitudes
+                    else 0,
+                    "raw_amplitude": raw_amplitudes[layout][0]
+                    if layout in raw_amplitudes
+                    else np.nan,
+                    "standard_error": raw_amplitudes[layout][1]
+                    if layout in raw_amplitudes
+                    else np.nan,
                     "amplitude": shrunk.get(layout, 0.0),
                 }
                 for layout in dict.fromkeys(context.plate_layout)
@@ -632,7 +679,7 @@ class TiltCorrection(Correction):
         )
         map_table = pd.DataFrame(
             {
-                "position": [f"row {k}" for k in range(context.n_rows)]
+                "position": [f"row {row_label(k)}" for k in range(context.n_rows)]
                 + [f"column {k + 1}" for k in range(context.n_columns)],
                 "size": np.sqrt(
                     np.mean(
@@ -648,6 +695,6 @@ class TiltCorrection(Correction):
             parameters={"amplitudes": amplitudes, "map": map_table},
             notes=[
                 f"tilt fitted on {len(wells)} compound wells "
-                f"in {len(raw)} plate layouts"
+                f"in {len(raw_amplitudes)} plate layouts"
             ],
         )

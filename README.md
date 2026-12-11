@@ -27,8 +27,12 @@ CytoDxRx follows a human-in-the-loop workflow:
 Detection and fitting use well-level profiles.
 Corrections are constants per well and feature, so the same numbers apply to every cell in a well.
 
-It corrects four technical artifacts: an offset between control columns, an offset between the control columns and the interior of the plate, the effect of the number of cells in a well, and a row-plus-column tilt with one amplitude per plate layout.
-It reproduces the corrections of the pccma neuroblastoma pipeline from the same data.
+It corrects a technical artifact only if the plate design gives a way to estimate it that cannot also be the biology of interest.
+Where biology sits at the same positions as a technical factor, for example a cell type in its own columns, CytoDxRx reports the artifact and does not correct it.
+The compound is always biology; other biology, such as a cell type, is named in the experiment file.
+
+It can correct four technical artifacts: an offset between control columns, an offset between the control columns and the interior of the plate, the effect of the number of cells in a well, and a row-plus-column tilt with one amplitude per plate layout.
+From the same data it reproduces the corrections of the pccma neuroblastoma pipeline and the tilt of the cardiac fibrosis screen.
 
 ```bash
 cytodxrx inspect experiment.yaml
@@ -41,7 +45,7 @@ See the tutorial in the docs for a run on a simulated experiment.
 
 ## What it expects
 
-Per-plate well-level profiles (un-normalized, after cell quality control), the platemaps, and optionally a cell count per well and labels for validation.
+Per-plate well-level profiles (un-normalized, after cell quality control), the platemaps, a small experiment file that says where they are, and optionally a cell count per well and labels for validation.
 
 ## What it is not
 

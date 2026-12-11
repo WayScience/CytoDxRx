@@ -31,12 +31,17 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html   # docs, warn
 
 - Tables follow pycytominer: metadata columns start with `Metadata_` (`Metadata_Plate`,
   `Metadata_Well`), features keep their CellProfiler names, files are parquet.
-- Functions take and return DataFrames or arrays. Fitted corrections are objects with
-  `fit` and `transform`, and they serialize to tables keyed on plate and well.
+- Functions take and return DataFrames or arrays. A correction is a class in
+  `cytodxrx/corrections/` with `detect` (a permutation test) and `fit` (a shift per
+  well and feature), registered in `correction_registry.py`; its shift becomes a
+  table keyed on plate and well (`correction_table.py`).
 - A correction must be expressible as a constant per well and feature (plus a scale
   per plate), so it applies identically to a well's median and to every cell in it.
-- Estimability depends on the plate design. Report when a technical artifact cannot be separated
-  from biology and which assumption an estimate relies on, instead of guessing.
+- Correct a technical artifact only if the design gives a way to estimate it that
+  cannot also be the biology of interest (`position_effect_identifiability.py`).
+  What counts as biology depends on the hypothesis: the compound always, other
+  platemap columns when the experiment file names them. Report what cannot be
+  separated and which assumption an estimate relies on, instead of guessing.
 - Numerical decisions are rule-based, calibrated and recorded. Do not put a language
   model in the decision path.
 - No new dependency without discussion.

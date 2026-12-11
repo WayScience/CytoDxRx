@@ -137,6 +137,7 @@ class CorrectionPlan:
 
 
 def _check_keys(table: object, allowed: set[str], what: str) -> dict:
+    """Return ``table`` if it is a mapping with exactly the allowed keys."""
     if not isinstance(table, dict):
         msg = f"{what} must be a mapping"
         raise CorrectionPlanError(msg)
@@ -209,6 +210,7 @@ def check_correction_plan(plan: CorrectionPlan) -> None:
 
 
 def _entry_from_dict(raw: object) -> PlanEntry:
+    """Build one plan entry from parsed YAML, checking its keys."""
     table = _check_keys(raw, _ENTRY_KEYS, "an entry")
     name = table["technical_artifact"]
     _check_keys(table["evidence"], _EVIDENCE_KEYS, f"the evidence of {name}")

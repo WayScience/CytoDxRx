@@ -32,6 +32,8 @@ from cytodxrx.plate import PlateFormat
 
 def _combined_table(plan: CorrectionPlan, plan_dir: Path) -> pd.DataFrame | None:
     """Sum the approved correction tables into one; None if none is approved."""
+    # every correction is a constant per well, so the approved tables can be
+    # summed and added once
     combined: pd.DataFrame | None = None
     for entry in plan.approved():
         table = read_correction_table(
@@ -48,6 +50,7 @@ def _combined_table(plan: CorrectionPlan, plan_dir: Path) -> pd.DataFrame | None
 
 
 def _provenance(plan: CorrectionPlan, plan_path: Path) -> dict:
+    """Return the provenance record: the plan, its checksum, and the applied tables."""
     return {
         "applied_by": f"cytodxrx {__version__}",
         "correction_plan": str(plan_path),
@@ -65,6 +68,7 @@ def _provenance(plan: CorrectionPlan, plan_path: Path) -> dict:
 
 
 def _canonical_wells(profiles: pd.DataFrame, plate_format: PlateFormat) -> np.ndarray:
+    """Return the canonical name (such as ``A01``) of every row's well."""
     names = profiles[WELL].astype(str)
     unique = {name: plate_format.normalize(name) for name in names.unique()}
     return names.map(unique).to_numpy()
