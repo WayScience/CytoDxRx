@@ -45,6 +45,18 @@ from cytodxrx.position_map import CompoundProfiles
 MIN_LAYOUTS = 2
 
 
+def _group_means(profiles: np.ndarray, groups: np.ndarray, n_groups: int) -> np.ndarray:
+    """Return the mean profile of each group; a group without profiles gets 0.
+
+    The sums are one matrix product with the groups' indicator matrix, which keeps
+    the permutation null fast on profiles with thousands of features.
+    """
+    indicator = np.zeros((n_groups, len(groups)))
+    indicator[groups, np.arange(len(groups))] = 1.0
+    counts = indicator.sum(axis=1)
+    return (indicator @ profiles) / np.maximum(counts, 1.0)[:, None]
+
+
 def _row_plus_column_means(
     profiles: np.ndarray,
     rows: np.ndarray,
@@ -56,14 +68,8 @@ def _row_plus_column_means(
 
     Rows and columns without profiles get a mean of 0, so they predict nothing.
     """
-    n_features = profiles.shape[1]
-    row_mean = np.zeros((n_rows, n_features))
-    for row in np.unique(rows):
-        row_mean[row] = profiles[rows == row].mean(axis=0)
-    without_rows = profiles - row_mean[rows]
-    column_mean = np.zeros((n_columns, n_features))
-    for column in np.unique(columns):
-        column_mean[column] = without_rows[columns == column].mean(axis=0)
+    row_mean = _group_means(profiles, rows, n_rows)
+    column_mean = _group_means(profiles - row_mean[rows], columns, n_columns)
     return row_mean, column_mean
 
 

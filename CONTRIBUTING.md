@@ -30,6 +30,26 @@ uv run --group docs jupyter execute --inplace docs/examples/simulated_experiment
 uv run python docs/make_overview_gif.py
 ```
 
+### Tests on real screens
+
+Two kinds of tests need data that is too large for the repository and are skipped
+without it:
+
+- `-m equivalence`: CytoDxRx reproduces the corrections of the pccma and cardiac
+  fibrosis pipelines from their saved data.
+- `-m large_data`: CytoDxRx on real screens, checking what it corrects and what
+  it leaves alone: the cardiac fibrosis screen (44 plates) and validation plates
+  (5 plates), and the public CPJUMP1 pilot (2 plates, downloaded once into
+  `~/.cache/cytodxrx`). `tests/large_data.py` says where each dataset comes from.
+
+```bash
+export CYTODXRX_LARGE_DATA=1   # allow downloading the public datasets
+export CYTODXRX_CARDIAC_DIR=/path/to/cardiac_fibrosis_rescue_screen_profiling
+export CYTODXRX_CARDIAC_VALIDATION_PROFILES=/path/to/bulk_feature_selected.parquet
+export CYTODXRX_PCCMA_DIR=/path/to/pccma_repo1_screen_image_profiling
+uv run pytest -m "large_data or equivalence"
+```
+
 ## Conventions
 
 - Keep pull requests small and focused; one pull request does one thing.

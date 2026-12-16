@@ -105,6 +105,7 @@ lint.pydocstyle.convention = "numpy"
 ini_options.testpaths = [ "tests" ]
 ini_options.markers = [
   "equivalence: reproduces an earlier pipeline from its data (needs that data)",
+  "large_data: runs CytoDxRx on a real screen (needs that data; see tests/large_data.py)",
 ]
 
 [tool.mutmut]
