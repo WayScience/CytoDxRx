@@ -8,6 +8,7 @@ Examples that need a whole design are proven in the tests named at the end of ea
 
 - $x_{w,f}$: the value of feature $f$ in well $w$, in the original units of the profiles.
 - $p(w)$, $r(w)$, $c(w)$, $L(w)$: the plate, row, column and plate layout of well $w$.
+- $k(w)$: the kind of cells in well $w$, from the biology columns of the experiment file (one kind when there are none). Corrections compare only wells of one kind, so a difference between kinds, which is biology, is never corrected.
 - Every correction is a **shift** $\delta_{w,f}$ that is **added**: $x'_{w,f} = x_{w,f} + \delta_{w,f}$.
   It is one number per well and feature, so the same shift applies to every cell of the well.
 
@@ -67,21 +68,24 @@ So 1/6 maps to $10 + (1/6 - 1/8)/(1/4) \times 10 = 11.667$, 1/2 to 25, and 5/6 t
 
 ```
 
-**Control-column offset.** On each plate, the controls of each column that holds only controls are matched onto the pooled controls of all those columns of the plate: $\delta_{w,f} = \text{matched} - x_{w,f}$.
+**Control-column offset.** On each plate and for each kind of cells, the controls of that kind in each column that holds only controls are matched onto the pooled controls of that kind in all those columns of the plate: $\delta_{w,f} = \text{matched} - x_{w,f}$. A kind found in one control column only is left as it is.
+Matching within a kind keeps biology: with healthy DMSO at 10 and failing DMSO at 20, a column of three healthy and one failing well and a column of one healthy and three failing wells would both be pulled to 10, 10, 20, 20 if pooled, halving the difference between the kinds; within each kind, nothing moves.
 For example, column 2 holding 0 and 1 and column 11 holding 10 and 11 pool to 0, 1, 10, 11; two wells per column sit at percentiles 1/4 and 3/4, which map to 0.5 and 10.5, so column 2 moves by 0.5 and 9.5 and column 11 by −9.5 and −0.5.
 
-**Control-to-interior offset.** In each plate layout, the wells in use (not empty) of each column without compounds are matched onto the layout's compound wells; empty wells are never corrected.
+**Control-to-interior offset.** In each plate layout, the wells in use (not empty) of each column without compounds are matched onto the same control on the same kind of cells in the compound columns; empty wells, and outer wells without such a reference, are never corrected.
+For example, outer DMSO at 3 and 4 and interior DMSO at 0 and 1 move by $-3$; if every DMSO well is at 0 and the compounds at 10, nothing moves, because the compound-versus-DMSO difference is biology.
+The pccma pipeline matched the outer columns onto the compound wells instead, which assumes most compounds have no effect; that is an option (`reference: compounds`), not the default.
 
-Proven in `tests/test_corrections.py`: `test_control_columns_are_mapped_onto_the_pooled_controls` and `test_an_outer_column_is_mapped_onto_its_layouts_compounds`.
+Proven in `tests/test_corrections.py`: `test_control_columns_are_mapped_onto_the_pooled_controls`, `test_control_columns_are_matched_within_each_kind_of_cells`, `test_the_interior_offset_uses_the_shared_controls`, `test_an_interior_offset_of_the_shared_controls_is_removed` and `test_an_outer_column_can_be_mapped_onto_its_layouts_compounds`.
 
 ## 3. Cell count
 
-The slope of each feature on the log cell count is fitted on the control wells, after centering both within plate and column (so only count differences between wells that hold the same substance count):
+The slope of each feature on the log cell count is fitted on the control wells, after centering both within plate, column and kind of cells (so only count differences between wells that hold the same substance on the same cells count; two donors in one column are kept apart):
 
 $$
 \beta_f = \frac{\sum_{w \in C} \tilde z_w\, \tilde y_{w,f}}{\sum_{w \in C} \tilde z_w^2}, \qquad
-\tilde z_w = \log n_w - \overline{\log n}_{p(w),c(w)}, \qquad
-\tilde y_{w,f} = z_{w,f} - \bar z_{p(w),c(w),f}
+\tilde z_w = \log n_w - \overline{\log n}_{p(w),c(w),k(w)}, \qquad
+\tilde y_{w,f} = z_{w,f} - \bar z_{p(w),c(w),k(w),f}
 $$
 
 in plate-scaled units.
@@ -227,9 +231,9 @@ With 199 shuffles the smallest possible $p$ is $1/200 = 0.005$.
 
 | Artifact                   | Statistic $S$                                                                                                                                                 | Shuffled                               |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| control-column offset      | mean over features of the share of within-plate variance of the controls that lies between control columns                                                    | columns, within each plate             |
-| control-to-interior offset | the same share between the outer columns and the interior compound wells                                                                                      | the two labels, within each layout     |
-| cell count                 | mean over features of the squared correlation $(\sum \tilde z \tilde y)^2 / (\sum \tilde z^2 \sum \tilde y^2)$                                         | counts, within each plate and column   |
+| control-column offset      | mean over features of the share of within-plate variance of the controls that lies between control columns                                                    | columns, within each plate and kind of cells |
+| control-to-interior offset | the same share between the outer columns and their interior reference (the same control on the same kind of cells)                                            | the two labels, within each layout, control and kind |
+| cell count                 | mean over features of the squared correlation $(\sum \tilde z \tilde y)^2 / (\sum \tilde z^2 \sum \tilde y^2)$                                         | counts, within each plate, column and kind |
 | tilt                       | correlation between each held-out layout's profiles and the row-plus-column means of the other layouts, $\sum \hat P P / \sqrt{\sum \hat P^2 \sum P^2}$ | positions, within each held-out layout |
 
 The between-group share, within one block centered on its mean, is $\sum_g n_g \bar y_g^2 / \sum_w y_w^2$: 0 when the groups have the same mean, 1 when each group is constant.

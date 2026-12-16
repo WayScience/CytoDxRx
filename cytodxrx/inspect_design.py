@@ -52,6 +52,65 @@ def _read_experiment(
     )
 
 
+def _biology(
+    experiment_file: ExperimentFile,
+    platemaps: dict[str, pd.DataFrame],
+    experiment: Experiment,
+) -> tuple[pd.DataFrame, list[str], str, dict[tuple[str, str], str]]:
+    """Find the biology columns and the kind of cells of every well.
+
+    Returns the control-well differences, the biology columns, where they came
+    from (named in the experiment file, or inferred from the controls), and the
+    kind of each well keyed on platemap name and canonical well name.
+    """
+    columns = experiment_file.platemap_columns
+    ignored = tuple(
+        name
+        for name in (columns.compound, columns.solvent, columns.role)
+        if name is not None
+    )
+    control_differences = find_control_well_differences(
+        platemaps, columns.well, control_wells_by_platemap(experiment), ignored
+    )
+    if experiment_file.biology_columns is None:
+        biology_columns = sorted(set(control_differences["platemap_column"]))
+        biology_source = "inferred: the platemap columns that differ among controls"
+    else:
+        biology_columns = list(experiment_file.biology_columns)
+        biology_source = "named in the experiment file"
+    missing = sorted(
+        {
+            column
+            for column in biology_columns
+            if not any(column in platemap.columns for platemap in platemaps.values())
+        }
+    )
+    if missing:
+        msg = f"biology_columns {missing} are not columns of any platemap"
+        raise ValueError(msg)
+    kinds = biology_by_well(platemaps, columns.well, biology_columns)
+    return control_differences, biology_columns, biology_source, kinds
+
+
+def kinds_of_cells(experiment_file: ExperimentFile) -> dict[tuple[str, str], str]:
+    """Return the kind of cells of every well, as inspect grades with it.
+
+    Parameters
+    ----------
+    experiment_file : cytodxrx.experiment_file.ExperimentFile
+        The experiment file; its ``biology_columns``, or when it names none the
+        platemap columns that differ among the control wells, give the kinds.
+
+    Returns
+    -------
+    dict of (str, str) to str
+        The kind of each well keyed on platemap name and canonical well name,
+        such as ``cell_type=failing``; empty when there is no biology column.
+    """
+    platemaps, experiment = _read_experiment(experiment_file)
+    return _biology(experiment_file, platemaps, experiment)[3]
+
+
 def experiment_from_file(experiment_file: ExperimentFile) -> Experiment:
     """Build the experiment that an experiment file describes.
 
@@ -106,31 +165,9 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
     design = experiment.design
     plate_layouts = find_plate_layouts(design)
     replicate_counts = count_compound_replicates(design)
-    ignored = tuple(
-        name
-        for name in (columns.compound, columns.solvent, columns.role)
-        if name is not None
+    control_differences, biology_columns, biology_source, kinds = _biology(
+        experiment_file, platemaps, experiment
     )
-    control_differences = find_control_well_differences(
-        platemaps, columns.well, control_wells_by_platemap(experiment), ignored
-    )
-    if experiment_file.biology_columns is None:
-        biology_columns = sorted(set(control_differences["platemap_column"]))
-        biology_source = "inferred: the platemap columns that differ among controls"
-    else:
-        biology_columns = list(experiment_file.biology_columns)
-        biology_source = "named in the experiment file"
-    missing = sorted(
-        {
-            column
-            for column in biology_columns
-            if not any(column in platemap.columns for platemap in platemaps.values())
-        }
-    )
-    if missing:
-        msg = f"biology_columns {missing} are not columns of any platemap"
-        raise ValueError(msg)
-    kinds = biology_by_well(platemaps, columns.well, biology_columns)
     grades = grade_position_effect_identifiability(experiment, kinds)
     weakest = weakest_grade_by_artifact(grades)
     assumption_of = grades.drop_duplicates(

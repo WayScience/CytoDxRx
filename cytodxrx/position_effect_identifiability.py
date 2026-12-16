@@ -60,6 +60,11 @@ technical artifact          groups
 =========================== ==================================================
 
 The grades are for the whole experiment, over all plate layouts.
+The two control-column offsets are fitted plate by plate (or layout by layout),
+so they are graded on each platemap alone and get the weakest of those grades:
+one platemap's shared controls cannot vouch for another's.
+One plate stands for each platemap, so two platemaps with the same compounds
+but their kinds of cells placed differently are both graded.
 Cell count is not graded here, because it does not depend on the design alone.
 """
 
@@ -69,10 +74,20 @@ from enum import StrEnum
 
 import pandas as pd
 
-from cytodxrx.design import COLUMN, COMPOUND, PLATE, ROLE, ROW, SOLVENT, WELL, Role
+from cytodxrx.design import (
+    COLUMN,
+    COMPOUND,
+    PLATE,
+    PLATEMAP,
+    ROLE,
+    ROW,
+    SOLVENT,
+    WELL,
+    Role,
+)
 from cytodxrx.experiment import Experiment
 from cytodxrx.plate import PlateFormat, canonical_well_name, row_index
-from cytodxrx.plate_layout import first_plate_of_each_layout
+from cytodxrx.plate_layout import find_plate_layouts
 
 
 class Identifiability(StrEnum):
@@ -127,12 +142,13 @@ def weaker(first: Identifiability, second: Identifiability) -> Identifiability:
 
 @dataclass(frozen=True)
 class _Wells:
-    """The wells in use of one plate per plate layout, with their biology.
+    """The wells in use of one plate per platemap, with their biology.
 
-    Plates of one layout hold the same thing in every well, so one plate stands
-    for each layout. Each attribute has one entry per well.
+    Plates of one platemap hold the same thing in every well, so one plate stands
+    for each platemap. Each attribute has one entry per well.
     """
 
+    platemap: list[str]
     layout: list[int]
     row: list[int]
     """Zero-based."""
@@ -242,11 +258,12 @@ def _grade(
 def _wells_in_use(
     experiment: Experiment, kind_by_well: dict[tuple[str, str], str]
 ) -> _Wells:
-    """Collect the wells in use of one plate per layout, with their biology."""
+    """Collect the wells in use of one plate per platemap, with their biology."""
     design = experiment.design
-    layout_by_plate = first_plate_of_each_layout(design)
+    layout_by_plate = find_plate_layouts(design).set_index(PLATE).squeeze("columns")
+    representatives = design.drop_duplicates(PLATEMAP)[PLATE]
     wells = design[
-        design[PLATE].isin(layout_by_plate.index) & (design[ROLE] != Role.EMPTY.value)
+        design[PLATE].isin(representatives) & (design[ROLE] != Role.EMPTY.value)
     ]
     kinds = [
         kind_by_well.get((platemap, well), "")
@@ -263,6 +280,7 @@ def _wells_in_use(
         )
     ]
     return _Wells(
+        platemap=wells[PLATEMAP].astype(str).tolist(),
         layout=wells[PLATE].map(layout_by_plate).astype(int).tolist(),
         row=[row_index(label) for label in wells[ROW]],
         column=[int(column) - 1 for column in wells[COLUMN]],
@@ -302,10 +320,34 @@ def _grade_all(wells: _Wells, plate_format: PlateFormat) -> dict[str, Identifiab
         """Grade a grouping of the wells, over every well unless told otherwise."""
         return _grade(wells, group_of_each_well, compared)
 
+    def grade_each_platemap(
+        group_of_each_well: list[Hashable], compared: list[bool] = every_well
+    ) -> Identifiability:
+        """Grade a grouping on each platemap that takes part; keep the weakest."""
+        grades = [
+            grade(
+                group_of_each_well,
+                [
+                    keep and name == platemap
+                    for keep, name in zip(compared, wells.platemap, strict=True)
+                ],
+            )
+            for platemap in dict.fromkeys(
+                name
+                for keep, name in zip(compared, wells.platemap, strict=True)
+                if keep
+            )
+        ]
+        if not grades:
+            return Identifiability.NOT_IDENTIFIABLE
+        return min(grades, key=_STRENGTH)
+
     return {
-        "control_column_offset": grade(wells.column, in_control_only_column),
+        "control_column_offset": grade_each_platemap(
+            wells.column, in_control_only_column
+        ),
         "control_interior_offset": (
-            grade(outer_or_interior)
+            grade_each_platemap(outer_or_interior)
             if control_only_columns and compound_columns
             else Identifiability.NOT_IDENTIFIABLE
         ),

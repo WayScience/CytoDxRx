@@ -223,7 +223,7 @@ class _PlateScaledUnits:
         return mask
 
 
-def run_corrections(  # noqa: PLR0913 - three keyword-only options
+def run_corrections(  # noqa: PLR0913 - four keyword-only options
     profiles: pd.DataFrame,
     experiment: Experiment,
     features: list[str],
@@ -232,6 +232,7 @@ def run_corrections(  # noqa: PLR0913 - three keyword-only options
     cell_count_column: str | None = None,
     apply_when: Callable[[str, Evidence], bool] | None = None,
     correction_options: Mapping[str, Mapping[str, object]] | None = None,
+    kind_by_well: Mapping[tuple[str, str], str] | None = None,
 ) -> CorrectionRun:
     """Detect and fit corrections in their fixed order.
 
@@ -254,6 +255,10 @@ def run_corrections(  # noqa: PLR0913 - three keyword-only options
     correction_options : mapping, optional
         Keyword arguments for the correction class of an artifact, such as
         ``{"cell_count": {"mode": "technical"}}``.
+    kind_by_well : mapping, optional
+        The kind of cells of each well, keyed on platemap name and canonical well
+        name, as inspect finds it; the corrections compare only wells of one
+        kind. By default every well is of one kind.
 
     Returns
     -------
@@ -262,7 +267,7 @@ def run_corrections(  # noqa: PLR0913 - three keyword-only options
     """
     apply_when = apply_when or (lambda _name, evidence: found(evidence))
     context = build_correction_context(
-        profiles, experiment, features, cell_count_column
+        profiles, experiment, features, cell_count_column, kind_by_well
     )
     values = profiles[features].to_numpy(dtype=float)
     # empty wells are never used or corrected; a feature with a value that is

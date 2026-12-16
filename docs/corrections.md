@@ -2,15 +2,17 @@
 
 CytoDxRx corrects four technical artifacts, always in this order:
 
-| Order | Technical artifact        | Units        | What the correction does                                                                                |
-| ----- | ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------- |
-| 1     | `control_column_offset`   | original     | maps the controls of each control column onto the plate's pooled controls, keeping ranks                |
-| 2     | `control_interior_offset` | original     | maps every column outside the compound columns onto its plate layout's compound wells, keeping ranks    |
-| 3     | `cell_count`              | plate-scaled | removes one slope per feature against the log cell count, fitted on the control wells; off by default   |
-| 4     | `tilt`                    | plate-scaled | removes a shared row-plus-column map scaled by one amplitude per plate layout, shrunk toward the others |
+| Order | Technical artifact        | Units        | What the correction does                                                                                                                      |
+| ----- | ------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `control_column_offset`   | original     | maps the controls of each control column onto the plate's pooled controls of the same kind of cells, keeping ranks                            |
+| 2     | `control_interior_offset` | original     | maps the wells of each column outside the compound columns onto the same control on the same kind of cells among the compounds, keeping ranks |
+| 3     | `cell_count`              | plate-scaled | removes one slope per feature against the log cell count, fitted on the control wells; off by default                                         |
+| 4     | `tilt`                    | plate-scaled | removes a shared row-plus-column map scaled by one amplitude per plate layout, shrunk toward the others                                       |
 
 A correction is proposed only when its test finds the artifact and the design can separate it from biology ([identifiability](artifacts.md)).
-The control-to-interior offset, for example, can be separated only when controls also sit in the compound columns; when the controls sit only in their own columns, mapping them onto the compounds could remove the difference between compound and vehicle, so it is not proposed.
+The control-to-interior offset, for example, can be separated only when controls also sit in the compound columns; when the controls sit only in their own columns, mapping them onto the compounds could remove the difference between compound and vehicle, so it is not proposed (pccma's mapping onto the compounds is an option, `reference: compounds`, that rests on the assumption that most compounds do nothing).
+Every correction compares only wells of one kind of cells, from the `biology_columns` of the experiment file, so a difference between kinds of cells, which is biology, is never corrected.
+The two control-column offsets are fitted plate by plate (or layout by layout), so they are graded on each platemap alone.
 
 Every correction is a constant per well and feature that is added to the profiles, in their original units.
 The plate-scaled corrections work on values centered on each plate's control median and divided by 1.4826 times the control MAD, with one scale fitted after the two control-column corrections; their shifts are multiplied back by that scale.
@@ -41,12 +43,12 @@ Seal et al. (2026) and Rezvani et al. (2022), cited in `CITATION.cff`, both trea
 
 Each correction has a permutation test, and a correction is applied before the next one is fitted only when its test finds the artifact (p below 0.01, with 199 shuffles):
 
-| Technical artifact        | Statistic                                                                                                           | Shuffled                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `control_column_offset`   | share of the within-plate variance of the control wells that lies between control columns                           | columns, within each plate             |
-| `control_interior_offset` | share of the within-layout variance that lies between the outer columns and the interior compound wells             | the two labels, within each layout     |
-| `cell_count`              | squared correlation between the log cell count and each feature of the control wells, within plate and column       | counts, within each plate and column   |
-| `tilt`                    | correlation between each held-out plate layout's compound profiles and the row-plus-column map of the other layouts | positions, within each held-out layout |
+| Technical artifact        | Statistic                                                                                                           | Shuffled                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `control_column_offset`   | share of the within-plate variance of the control wells of one kind that lies between control columns               | columns, within each plate and kind             |
+| `control_interior_offset` | share of the within-layout variance that lies between the outer columns and their interior reference                | the two labels, within layout, control and kind |
+| `cell_count`              | squared correlation between the log cell count and each feature of the control wells, within plate, column and kind | counts, within each plate, column and kind      |
+| `tilt`                    | correlation between each held-out plate layout's compound profiles and the row-plus-column map of the other layouts | positions, within each held-out layout          |
 
 The tilt test holds out whole plate layouts, so replicate plates of a layout cannot leak their compounds into the prediction; it needs at least two layouts.
 The numbers that decide are in `cytodxrx.decision_rules`.

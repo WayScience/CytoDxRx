@@ -29,6 +29,7 @@ from cytodxrx.experiment_file import ExperimentFile
 from cytodxrx.inspect_design import (
     experiment_from_file,
     inspect_experiment,
+    kinds_of_cells,
     write_inspection,
 )
 from cytodxrx.plan.correction_plan import (
@@ -193,6 +194,9 @@ def discover_corrections(
         cell_count_column=count_column,
         apply_when=apply_when,
         correction_options={"cell_count": {"mode": cell_count_adjustment}},
+        # the corrections compare only wells of one kind of cells, the kinds
+        # that inspect graded the design with
+        kind_by_well=kinds_of_cells(experiment_file),
     )
 
     entries = []

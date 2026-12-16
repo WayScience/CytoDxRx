@@ -116,7 +116,11 @@ def test_cytodxrx_reproduces_the_pccma_correction(
         ["control_column_offset", "control_interior_offset", "cell_count", "tilt"],
         cell_count_column="Metadata_Cell_Count",
         apply_when=lambda _name, _evidence: True,
-        correction_options={"cell_count": {"mode": "observed"}},
+        correction_options={
+            "cell_count": {"mode": "observed"},
+            # pccma matched the outer columns onto the compound wells
+            "control_interior_offset": {"reference": "compounds"},
+        },
     )
 
     shift_table = pd.read_parquet(

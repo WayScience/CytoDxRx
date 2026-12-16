@@ -14,13 +14,14 @@ Both read a `CorrectionContext`: the profiles lined up with the design table.
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import ClassVar
 
 import numpy as np
 import pandas as pd
 
-from cytodxrx.design import COMPOUND, PLATE, ROLE, WELL, Role
+from cytodxrx.design import COMPOUND, PLATE, PLATEMAP, ROLE, WELL, Role
 from cytodxrx.exceptions import ExperimentError
 from cytodxrx.experiment import Experiment
 from cytodxrx.plate import row_index
@@ -58,6 +59,11 @@ class CorrectionContext:
         The number of rows of the plate format.
     n_columns : int
         The number of columns of the plate format.
+    kind : numpy.ndarray, optional
+        The kind of cells in each well, from the biology columns named in the
+        experiment file (such as ``cell_type=failing``); by default every well is
+        of one kind. Corrections compare only wells of one kind, so that a
+        difference between kinds, which is biology, is never corrected.
     """
 
     features: tuple[str, ...]
@@ -71,11 +77,38 @@ class CorrectionContext:
     cell_count: np.ndarray
     n_rows: int
     n_columns: int
+    kind: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        """Give every well the same kind of cells when none is given."""
+        if self.kind is None:
+            object.__setattr__(self, "kind", np.full(len(self.plate), "", dtype=object))
 
     @property
     def n_wells(self) -> int:
         """The number of profile rows."""
         return len(self.plate)
+
+    def within_kind(self, *labels: np.ndarray) -> np.ndarray:
+        """Label each well by the given labels and its kind of cells.
+
+        Parameters
+        ----------
+        *labels : numpy.ndarray
+            One label per well each, such as the plate and the column.
+
+        Returns
+        -------
+        numpy.ndarray
+            One text label per well, the same for wells that share every label
+            and their kind of cells; used to compare or shuffle wells only
+            within one kind.
+        """
+        parts = [np.asarray(label).astype(str) for label in (*labels, self.kind)]
+        joined = parts[0].astype(object)
+        for part in parts[1:]:
+            joined = joined + "|" + part.astype(object)
+        return joined
 
     @property
     def is_compound(self) -> np.ndarray:
@@ -106,6 +139,7 @@ def build_correction_context(
     experiment: Experiment,
     features: list[str],
     cell_count_column: str | None = None,
+    kind_by_well: Mapping[tuple[str, str], str] | None = None,
 ) -> CorrectionContext:
     """Line up well-level profiles with the design of their experiment.
 
@@ -120,6 +154,10 @@ def build_correction_context(
         The feature columns.
     cell_count_column : str, optional
         A column of ``profiles`` with the number of cells in each well.
+    kind_by_well : mapping, optional
+        The kind of cells of each well, keyed on platemap name and canonical well
+        name, from `cytodxrx.position_effect_identifiability.biology_by_well`;
+        by default every well is of one kind.
 
     Returns
     -------
@@ -135,7 +173,7 @@ def build_correction_context(
     wells = experiment.plate_format.normalize_all(profiles[WELL])
     keys = pd.DataFrame({PLATE: profiles[PLATE].to_numpy(), WELL: wells})
     design = experiment.design[
-        [PLATE, WELL, ROLE, COMPOUND, "Metadata_Row", "Metadata_Column"]
+        [PLATE, WELL, ROLE, COMPOUND, "Metadata_Row", "Metadata_Column", PLATEMAP]
     ]
     layouts = find_plate_layouts(experiment.design).set_index(PLATE).squeeze("columns")
     lined_up = keys.merge(design, on=[PLATE, WELL], how="left", validate="one_to_one")
@@ -166,6 +204,15 @@ def build_correction_context(
         cell_count=cell_count,
         n_rows=experiment.plate_format.n_rows,
         n_columns=experiment.plate_format.n_columns,
+        kind=np.array(
+            [
+                (kind_by_well or {}).get((platemap, well), "")
+                for platemap, well in zip(
+                    lined_up[PLATEMAP], lined_up[WELL], strict=True
+                )
+            ],
+            dtype=object,
+        ),
     )
 
 

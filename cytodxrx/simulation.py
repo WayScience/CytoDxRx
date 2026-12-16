@@ -37,6 +37,7 @@ def simulated_platemaps(
     n_layouts: int = 4,
     plates_per_layout: int = 2,
     seed: int = 0,
+    interior_controls: int = 0,
 ) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
     """Build the barcode table and platemaps of a simulated experiment.
 
@@ -50,6 +51,10 @@ def simulated_platemaps(
         The number of replicate plates of each layout.
     seed : int, optional
         The seed of the random placement.
+    interior_controls : int, optional
+        The number of wells between the control columns, at random positions in
+        each layout, that hold DMSO instead of a compound. These shared controls
+        are what lets the control-to-interior offset be estimated by design.
 
     Returns
     -------
@@ -71,8 +76,10 @@ def simulated_platemaps(
     platemaps = {}
     barcode_rows = []
     for layout in range(n_layouts):
-        compounds = [f"C{layout:02d}-{k:04d}" for k in range(len(interior))]
-        placed = rng.permutation(compounds)
+        compounds = [
+            f"C{layout:02d}-{k:04d}" for k in range(len(interior) - interior_controls)
+        ]
+        placed = rng.permutation(compounds + [None] * interior_controls)
         wells = interior + [
             plate_format.name(row, column - 1)
             for row in range(plate_format.n_rows)
@@ -97,6 +104,7 @@ def simulate_experiment(
     n_layouts: int = 4,
     plates_per_layout: int = 2,
     seed: int = 0,
+    interior_controls: int = 0,
 ) -> Experiment:
     """Build a design with control columns, compound columns and empty edges.
 
@@ -110,6 +118,8 @@ def simulate_experiment(
         The number of replicate plates of each layout.
     seed : int, optional
         The seed of the random placement.
+    interior_controls : int, optional
+        The number of DMSO wells among the compounds of each layout.
 
     Returns
     -------
@@ -118,7 +128,7 @@ def simulate_experiment(
     """
     plate_format = plate_format or PlateFormat(8, 12)
     barcodes, platemaps = simulated_platemaps(
-        plate_format, n_layouts, plates_per_layout, seed
+        plate_format, n_layouts, plates_per_layout, seed, interior_controls
     )
     design = build_experiment_design(
         barcodes,

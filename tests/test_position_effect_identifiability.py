@@ -348,3 +348,58 @@ def test_without_the_cell_type_the_control_columns_look_alike() -> None:
     grades = _grades_with_kinds(experiment, {})
     assert grades["control_column_offset"] == BY_DESIGN
     assert grades["control_interior_offset"] == NOT_IDENTIFIABLE
+
+
+def _two_platemaps_with_cell_types(
+    first: dict[str, str], second: dict[str, str]
+) -> tuple[Experiment, dict]:
+    """Two layouts on a 4 x 6 plate: DMSO in columns 1 and 6, compounds between.
+
+    ``first`` and ``second`` give the cell type of the DMSO in columns 1 and 6;
+    compounds are on healthy cells and move between the layouts.
+    """
+    platemaps = {}
+    for layout, cell_type_of_column in enumerate((first, second)):
+        rows = []
+        for row in "ABCD":
+            for column in range(1, 7):
+                is_dmso = column in (1, 6)
+                rows.append(
+                    {
+                        "well": f"{row}{column:02d}",
+                        "treatment": "DMSO"
+                        if is_dmso
+                        else f"K{(ord(row) + column + layout) % 8}",
+                        "cell_type": cell_type_of_column[column]
+                        if is_dmso
+                        else "healthy",
+                    }
+                )
+        platemaps[f"m{layout}"] = pd.DataFrame(rows)
+    experiment = build_experiment(
+        platemaps,
+        {"P0": "m0", "P1": "m1"},
+        PLATE,
+        PlatemapColumns("well", "treatment", control_values=("DMSO",)),
+    )
+    return experiment, biology_by_well(platemaps, "well", ["cell_type"])
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["in order", "reversed"])
+def test_control_columns_are_graded_on_every_platemap(reverse: bool) -> None:
+    # Platemap m0 has healthy DMSO in column 1 and failing DMSO in column 6, so its
+    # columns cannot be lined up; m1 has healthy DMSO in both. The offset is fitted
+    # plate by plate, so m1 cannot vouch for m0: not identifiable, in either order.
+    split = {1: "healthy", 6: "failing"}
+    shared = {1: "healthy", 6: "healthy"}
+    experiment, kinds = _two_platemaps_with_cell_types(
+        *((shared, split) if reverse else (split, shared))
+    )
+    grades = _grades_with_kinds(experiment, kinds)
+    assert grades["control_column_offset"] == NOT_IDENTIFIABLE
+
+
+def test_control_columns_shared_on_every_platemap_are_by_design() -> None:
+    shared = {1: "healthy", 6: "healthy"}
+    experiment, kinds = _two_platemaps_with_cell_types(shared, shared)
+    assert _grades_with_kinds(experiment, kinds)["control_column_offset"] == BY_DESIGN

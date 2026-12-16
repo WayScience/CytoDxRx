@@ -18,13 +18,21 @@ from cytodxrx.simulation import (
 
 ALL = ["control_column_offset", "control_interior_offset", "cell_count", "tilt"]
 EXPERIMENT = simulate_experiment()
+# eight DMSO wells among the compounds of each layout, so the control-to-interior
+# offset has controls on both sides to compare
+WITH_INTERIOR_CONTROLS = simulate_experiment(interior_controls=8)
 
 
-def _run(planted: PlantedArtifacts, seed: int = 1, **options: object):
-    simulated = simulate_profiles(EXPERIMENT, planted, seed=seed)
+def _run(
+    planted: PlantedArtifacts,
+    seed: int = 1,
+    experiment: object = EXPERIMENT,
+    **options: object,
+):
+    simulated = simulate_profiles(experiment, planted, seed=seed)
     run = run_corrections(
         simulated.profiles,
-        EXPERIMENT,
+        experiment,
         simulated.features,
         ALL,
         cell_count_column="Metadata_Cell_Count",
@@ -39,17 +47,37 @@ def test_nothing_is_found_when_nothing_is_planted() -> None:
 
 
 @pytest.mark.parametrize(
-    ("artifact", "planted"),
+    ("artifact", "planted", "experiment"),
     [
-        ("control_column_offset", PlantedArtifacts(control_column_offset=1.0)),
-        ("control_interior_offset", PlantedArtifacts(control_interior_offset=2.0)),
-        ("cell_count", PlantedArtifacts(cell_count=1.0)),
-        ("tilt", PlantedArtifacts(tilt=0.5)),
+        (
+            "control_column_offset",
+            PlantedArtifacts(control_column_offset=1.0),
+            EXPERIMENT,
+        ),
+        (
+            "control_interior_offset",
+            PlantedArtifacts(control_interior_offset=2.0),
+            WITH_INTERIOR_CONTROLS,
+        ),
+        ("cell_count", PlantedArtifacts(cell_count=1.0), EXPERIMENT),
+        ("tilt", PlantedArtifacts(tilt=0.5), EXPERIMENT),
     ],
+    ids=["control_column_offset", "control_interior_offset", "cell_count", "tilt"],
 )
-def test_a_planted_artifact_is_found(artifact: str, planted: PlantedArtifacts) -> None:
-    _, run = _run(planted)
+def test_a_planted_artifact_is_found(
+    artifact: str, planted: PlantedArtifacts, experiment: object
+) -> None:
+    _, run = _run(planted, experiment=experiment)
     assert found(run.result(artifact).evidence)
+
+
+def test_without_shared_controls_the_interior_offset_is_left_alone() -> None:
+    # Only the compounds sit in the interior, so nothing there holds the outer
+    # columns' biology: the offset is not tested and not fitted.
+    _, run = _run(PlantedArtifacts(control_interior_offset=2.0))
+    result = run.result("control_interior_offset")
+    assert not result.evidence.tested
+    assert result.shift is None
 
 
 def test_false_findings_stay_near_the_significance_level() -> None:

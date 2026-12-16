@@ -22,6 +22,7 @@ def _context(  # noqa: PLR0917 - one argument per column of the design
     row: list[int] | None = None,
     layout: list[int] | None = None,
     cell_count: list[float] | None = None,
+    kind: list[str] | None = None,
 ) -> CorrectionContext:
     n = len(plate)
     row = row or [0] * n
@@ -43,6 +44,7 @@ def _context(  # noqa: PLR0917 - one argument per column of the design
         else np.full(n, np.nan),
         n_rows=8,
         n_columns=12,
+        kind=np.array(kind, dtype=object) if kind else None,
     )
 
 
@@ -66,15 +68,15 @@ def test_control_columns_are_mapped_onto_the_pooled_controls() -> None:
     assert shift == pytest.approx([0.5, 9.5, -9.5, -0.5, 0.0])
 
 
-def test_an_outer_column_is_mapped_onto_its_layouts_compounds() -> None:
-    # Column 2 (no compounds) holds 0 and 100; the compounds 1, 2, 3, 4 are the
-    # reference, so 0 and 100 map to 1.5 and 3.5.
+def test_an_outer_column_can_be_mapped_onto_its_layouts_compounds() -> None:
+    # The pccma rule, an option: column 2 (no compounds) holds 0 and 100; the
+    # compounds 1, 2, 3, 4 are the reference, so 0 and 100 map to 1.5 and 3.5.
     context = _context(
         ["P"] * 6, ["control", "control"] + ["compound"] * 4, [2, 2, 5, 5, 6, 6]
     )
     values = np.array([[0.0], [100.0], [1.0], [2.0], [3.0], [4.0]])
-    shift = ControlInteriorMatching().fit(values, context).shift[:, 0]
-    assert shift == pytest.approx([1.5, -96.5, 0, 0, 0, 0])
+    shift = ControlInteriorMatching(reference="compounds").fit(values, context).shift
+    assert shift[:, 0] == pytest.approx([1.5, -96.5, 0, 0, 0, 0])
 
 
 def test_cell_count_slope_and_effect() -> None:
@@ -180,3 +182,86 @@ def test_bootstrap_samples_where_the_map_is_zero_are_skipped() -> None:
     errors = fitted.parameters["amplitudes"]["standard_error"]
     assert np.isfinite(errors).all()
     assert np.isfinite(fitted.shift).all()
+
+
+def test_control_columns_are_matched_within_each_kind_of_cells() -> None:
+    # Healthy DMSO holds 10 and failing DMSO 20, with no technical offset. Column 2
+    # holds three healthy wells and one failing, column 11 one healthy and three
+    # failing. Pooling the kinds would map both columns to 10, 10, 20, 20 and halve
+    # the healthy-versus-failing difference; matching within each kind leaves
+    # every well where it is.
+    kind = ["healthy"] * 3 + ["failing"] + ["healthy"] + ["failing"] * 3
+    context = _context(["P"] * 8, ["control"] * 8, [2] * 4 + [11] * 4, kind=kind)
+    values = np.array([[10.0 if k == "healthy" else 20.0] for k in kind])
+    shift = ControlColumnAlignment().fit(values, context).shift[:, 0]
+    assert shift == pytest.approx(np.zeros(8))
+
+
+def test_a_column_offset_is_found_within_each_kind_of_cells() -> None:
+    # The same design with column 11 reading 4 higher than column 2 for both kinds:
+    # within each kind, the two columns are pulled to their pooled distribution.
+    kind = ["healthy", "healthy", "failing", "failing"] * 2
+    column = [2] * 4 + [11] * 4
+    context = _context(["P"] * 8, ["control"] * 8, column, kind=kind)
+    base = {"healthy": [10.0, 11.0], "failing": [20.0, 21.0]}
+    values = np.array(
+        [
+            [base[k][i % 2] + (4.0 if c == 11 else 0.0)]
+            for i, (k, c) in enumerate(zip(kind, column))
+        ]
+    )
+    shift = ControlColumnAlignment().fit(values, context).shift[:, 0]
+    corrected = values[:, 0] + shift
+    for k in ("healthy", "failing"):
+        in_kind = np.array(kind) == k
+        column_2 = corrected[in_kind & (np.array(column) == 2)]
+        column_11 = corrected[in_kind & (np.array(column) == 11)]
+        assert column_2 == pytest.approx(column_11)
+
+
+def test_the_interior_offset_uses_the_shared_controls() -> None:
+    # DMSO sits in outer column 2 and among the compounds of column 6, all at 0;
+    # the compounds are at 10. The DMSO wells agree, so there is no offset: the
+    # compound-versus-DMSO difference must not become a correction.
+    role = ["control", "control", "control", "control", "compound", "compound"]
+    column = [2, 2, 6, 6, 6, 6]
+    context = _context(["P"] * 6, role, column)
+    values = np.array([[0.0], [0.0], [0.0], [0.0], [10.0], [10.0]])
+    shift = ControlInteriorMatching().fit(values, context).shift[:, 0]
+    assert shift == pytest.approx(np.zeros(6))
+
+
+def test_an_interior_offset_of_the_shared_controls_is_removed() -> None:
+    # The same plate with the outer DMSO 3 higher than the interior DMSO.
+    role = ["control", "control", "control", "control", "compound", "compound"]
+    context = _context(["P"] * 6, role, [2, 2, 6, 6, 6, 6])
+    values = np.array([[3.0], [4.0], [0.0], [1.0], [10.0], [10.0]])
+    shift = ControlInteriorMatching().fit(values, context).shift[:, 0]
+    assert shift == pytest.approx([-3.0, -3.0, 0.0, 0.0, 0.0, 0.0])
+
+
+def test_without_shared_controls_the_interior_offset_is_not_fitted() -> None:
+    context = _context(
+        ["P"] * 6, ["control", "control"] + ["compound"] * 4, [2, 2, 5, 5, 6, 6]
+    )
+    values = np.array([[0.0], [100.0], [1.0], [2.0], [3.0], [4.0]])
+    with pytest.raises(ValueError, match="no control wells among the compounds"):
+        ControlInteriorMatching().fit(values, context)
+
+
+def test_the_cell_count_slope_is_fitted_within_each_kind_of_cells() -> None:
+    # Two donors share a control column. Within each donor the feature does not
+    # follow the count; donor B has more cells and a higher feature. Pooled, the
+    # donors would make a slope; within each donor there is none.
+    e = np.e
+    kind = ["A", "A", "B", "B"]
+    context = _context(
+        ["P"] * 4,
+        ["control"] * 4,
+        [2] * 4,
+        cell_count=[e, e**1.2, e**3, e**3.2],
+        kind=kind,
+    )
+    values = np.array([[1.0], [1.0], [3.0], [3.0]])
+    fitted = CellCountAdjustment(mode="observed").fit(values, context)
+    assert fitted.parameters["slopes"]["slope"].tolist() == pytest.approx([0.0])

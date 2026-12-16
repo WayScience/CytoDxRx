@@ -8,7 +8,8 @@ One slope per feature is fitted on that variation, in plate-scaled units:
 ``slope = sum(z * y) / sum(z ** 2)``
 
 where ``z`` is the log cell count and ``y`` the feature of a control well, both
-centered within plate and column.
+centered within plate, column and kind of cells (wells of one kind, such as
+one donor, from the biology columns of the experiment file).
 
 **Which count is adjusted is a choice with flaws, so the default adjusts nothing.**
 A compound well's count is partly technical (plating, position) and partly the
@@ -23,10 +24,10 @@ The ``mode`` decides:
   already removes what follows position; and the count map is tied to the
   compounds where they always sit at the same positions (one plate layout).
 - ``observed``: every well is adjusted by its own log count, centered on its
-  plate's compound wells (compound wells) or within plate and column (control
-  wells), clipped to the plate's 5th to 95th percentiles. This is step 7 of the
-  pccma neuroblastoma pipeline. Flaw: it removes the part of a compound's effect
-  that works through cell number.
+  plate's compound wells of its kind of cells (compound wells) or within plate,
+  column and kind of cells (control wells), clipped to the plate's 5th to 95th
+  percentiles. This is step 7 of the pccma neuroblastoma pipeline. Flaw: it
+  removes the part of a compound's effect that works through cell number.
 
 Wells without a cell count are not adjusted in ``observed`` mode.
 """
@@ -89,22 +90,29 @@ def log_cell_count(context: CorrectionContext) -> np.ndarray:
         return np.log(np.where(context.cell_count > 0, context.cell_count, np.nan))
 
 
+def _control_groups(context: CorrectionContext, wells: np.ndarray) -> np.ndarray:
+    """Label the given control wells by plate, column and kind of cells.
+
+    Wells of one label hold the same control on the same cells, so their count
+    differences are technical. Two kinds of cells in one column (such as two
+    donors) are kept apart: their difference in count and features is biology.
+    """
+    return context.within_kind(context.plate, context.column)[wells]
+
+
 def _control_covariate(
     context: CorrectionContext, log_count: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return the counted control wells and their centered log count.
 
-    The log count is centered within plate and column, and not clipped, so that
-    only count differences between control wells of one plate and column, which
-    hold the same substance, inform the slope.
+    The log count is centered within plate, column and kind of cells, and not
+    clipped, so that only count differences between control wells that hold the
+    same substance on the same cells inform the slope.
     """
     counted_controls = np.where(context.is_control & np.isfinite(log_count))[0]
-    plate_and_column = [
-        context.plate[counted_controls],
-        context.column[counted_controls],
-    ]
+    plate_column_kind = _control_groups(context, counted_controls)
     centered_log_count = center_within_groups(
-        log_count[counted_controls], plate_and_column
+        log_count[counted_controls], plate_column_kind
     )
     return counted_controls, centered_log_count
 
@@ -118,13 +126,13 @@ def _observed_covariate(
     """Return each well's own log count, centered and clipped as pccma did.
 
     Compound wells are centered on their plate's compound wells, control wells
-    within plate and column; both are clipped to the plate's 5th to 95th
+    within plate, column and kind of cells; both are clipped to the plate's 5th to 95th
     percentiles. Wells without a count get 0.
     """
     covariate = np.zeros(context.n_wells)
     counted_compounds = np.where(context.is_compound & np.isfinite(log_count))[0]
     if len(counted_compounds):
-        plates = context.plate[counted_compounds]
+        plates = context.within_kind(context.plate)[counted_compounds]
         plate_centered = center_within_groups(log_count[counted_compounds], plates)
         covariate[counted_compounds] = clip_to_group_quantiles(
             plate_centered, plates, CELL_COUNT_WINSOR_QUANTILES
@@ -199,7 +207,7 @@ class CellCountAdjustment(Correction):
 
         The statistic is the squared correlation between the centered log count
         and each centered feature of the control wells, averaged over features;
-        counts are shuffled within plate and column.
+        counts are shuffled within plate, column and kind of cells.
 
         Parameters
         ----------
@@ -219,12 +227,9 @@ class CellCountAdjustment(Correction):
             centered_log_count != 0
         ):
             return Evidence.untested("no cell counts of control wells to compare with")
-        plate_and_column = [
-            context.plate[counted_controls],
-            context.column[counted_controls],
-        ]
+        plate_column_kind = _control_groups(context, counted_controls)
         centered_features = center_within_groups(
-            values[counted_controls], plate_and_column
+            values[counted_controls], plate_column_kind
         )
         feature_energy = (centered_features**2).sum(axis=0)
         varies = feature_energy > 0
@@ -240,14 +245,13 @@ class CellCountAdjustment(Correction):
             return float(np.mean(covariance**2 / (count_energy * feature_energy)))
 
         plate_column_groups = list(
-            pd.DataFrame({"plate": plate_and_column[0], "column": plate_and_column[1]})
-            .groupby(["plate", "column"])
-            .indices.values()
+            pd.Series(plate_column_kind).groupby(plate_column_kind).indices.values()
         )
         rng = np.random.default_rng(RANDOM_SEED)
         null = np.empty(N_PERMUTATIONS)
         for draw in range(N_PERMUTATIONS):
-            # shuffling within plate and column keeps each group's centered counts
+            # shuffling within plate, column and kind of cells keeps each group's
+            # centered counts
             shuffled = centered_log_count.copy()
             for members in plate_column_groups:
                 shuffled[members] = centered_log_count[rng.permutation(members)]
@@ -256,7 +260,7 @@ class CellCountAdjustment(Correction):
             mean_squared_correlation(centered_log_count),
             null,
             "squared correlation between the log cell count and the features of "
-            "control wells, within plate and column",
+            "control wells, within plate, column and kind of cells",
         )
 
     def fit(self, values: np.ndarray, context: CorrectionContext) -> FittedCorrection:
@@ -293,15 +297,15 @@ class CellCountAdjustment(Correction):
         if len(counted_controls) < MIN_CONTROL_WELLS_PER_PLATE:
             msg = "fewer than three control wells have a cell count"
             raise ValueError(msg)
-        plate_and_column = [
-            context.plate[counted_controls],
-            context.column[counted_controls],
-        ]
+        plate_column_kind = _control_groups(context, counted_controls)
         centered_features = center_within_groups(
-            values[counted_controls], plate_and_column
+            values[counted_controls], plate_column_kind
         )
         if not np.any(centered_log_count != 0):
-            msg = "the control wells' cell counts do not vary within plate and column"
+            msg = (
+                "the control wells' cell counts do not vary within plate, column "
+                "and kind of cells"
+            )
             raise ValueError(msg)
         # least-squares slope through the origin, one per feature
         slope = (centered_log_count[:, None] * centered_features).sum(axis=0) / (
