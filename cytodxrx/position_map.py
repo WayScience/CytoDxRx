@@ -332,12 +332,18 @@ def compound_profiles(
                 "compound": compound.to_numpy(),
                 "row": context.row[wells],
                 "column": context.column[wells],
+                "kind": pd.Series(context.kind[wells], dtype=object)
+                .map(str)
+                .to_numpy(),
             }
         )
-        # one profile per compound and position, numbered in order of appearance
-        # (the order matters: the bootstrap draws profiles by number)
+        # one profile per compound, position and kind of cells, numbered in order
+        # of appearance (the order matters: the bootstrap draws profiles by
+        # number); two kinds in one position are never averaged together
         profile_number = (
-            keys.groupby(["compound", "row", "column"], sort=False).ngroup().to_numpy()
+            keys.groupby(["compound", "row", "column", "kind"], sort=False)
+            .ngroup()
+            .to_numpy()
         )
         n_profiles = profile_number.max() + 1
         totals = np.zeros((n_profiles, plate_centered.shape[1]))
@@ -360,28 +366,38 @@ def compound_profiles(
             context.kind[first_well_of_profile],
         )
     if replicate_grouping == "layout_well":
+        # one profile per layout, well and kind of cells: plates of one layout
+        # can hold different kinds in the same well, and those are never
+        # averaged together
         frame = pd.DataFrame(values[wells])
         frame["layout"] = context.plate_layout[wells]
         frame["well"] = context.well[wells]
-        averaged = frame.groupby(["layout", "well"]).mean()
+        frame["kind"] = pd.Series(context.kind[wells], dtype=object).map(str).to_numpy()
+        averaged = frame.groupby(["layout", "well", "kind"]).mean()
         layout_and_well = averaged.index.to_frame(index=False)
-        design_of = (
+        compound_of = (
             pd.DataFrame(
                 {
                     "layout": context.plate_layout[wells],
                     "well": context.well[wells],
                     "compound": context.compound[wells],
-                    "kind": context.kind[wells],
                 }
             )
             .drop_duplicates(["layout", "well"])
-            .set_index(["layout", "well"])
-            .loc[pd.MultiIndex.from_frame(layout_and_well)]
+            .set_index(["layout", "well"])["compound"]
+        )
+        design_of = pd.DataFrame(
+            {
+                "compound": compound_of.loc[
+                    pd.MultiIndex.from_frame(layout_and_well[["layout", "well"]])
+                ].to_numpy(),
+                "kind": layout_and_well["kind"].to_numpy(),
+            }
         )
         # center each layout and kind of cells
         layout_and_kind = [
             layout_and_well["layout"].to_numpy(),
-            design_of["kind"].astype(str).to_numpy(),
+            layout_and_well["kind"].to_numpy(),
         ]
         averaged = pd.DataFrame(
             center_within_groups(averaged.to_numpy(dtype=float), layout_and_kind)

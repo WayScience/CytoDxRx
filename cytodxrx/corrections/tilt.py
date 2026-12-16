@@ -40,6 +40,7 @@ option                   pccma (default)               cardiac fibrosis screen
 ======================== ============================= ===========================
 """
 
+import dataclasses
 from collections.abc import Hashable
 
 import numpy as np
@@ -87,7 +88,10 @@ class TiltCorrection(Correction):
         Leave out compound wells with fewer cells than this (needs cell counts).
     compound_pattern : str, optional
         Group replicates by the part of the identifier this expression captures;
-        see `cytodxrx.position_map.compound_profiles`.
+        see `cytodxrx.position_map.compound_profiles`. Detection uses it too:
+        compounds whose identifiers share that part count as one compound when
+        the held-out layout's compounds are left out of its training profiles.
+        Without it, compounds are matched by their exact identifiers.
     """
 
     technical_artifact = "tilt"
@@ -204,6 +208,14 @@ class TiltCorrection(Correction):
         # one profile per layout and well, so that no profile mixes wells of two
         # layouts and a held-out layout stays out of its own prediction
         profiles = compound_profiles(values, context, wells, "layout_well")
+        if self.compound_pattern is not None:
+            # batches of one compound count as one compound when the held-out
+            # layout's compounds are left out of its training profiles
+            identifiers = pd.Series(profiles.compounds, dtype=object)
+            grouped = identifiers.str.extract(self.compound_pattern)[0]
+            profiles = dataclasses.replace(
+                profiles, compounds=grouped.fillna(identifiers).to_numpy()
+            )
         return held_out_map_test(profiles, context.n_rows, context.n_columns)
 
     def fit(self, values: np.ndarray, context: CorrectionContext) -> FittedCorrection:

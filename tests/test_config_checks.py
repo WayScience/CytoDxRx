@@ -23,8 +23,18 @@ class FileError(ValueError):
         ),
         ("a: [1\n", "could not be read"),
         ("? [a, b]\n: 1\n", "cannot be a mapping key"),
+        ("m: {<<: {plate: Old, plate: New}, map: Map}\n", "'plate' is given twice"),
+        ("m: {<<: [{a: 1}, {b: 1, b: 2}], c: 3}\n", "'b' is given twice"),
     ],
-    ids=["top level", "nested", "in a list", "not YAML", "unhashable key"],
+    ids=[
+        "top level",
+        "nested",
+        "in a list",
+        "not YAML",
+        "unhashable key",
+        "in a merge source",
+        "in a list of merge sources",
+    ],
 )
 def test_a_repeated_key_or_bad_yaml_is_the_callers_error(
     text: str, message: str

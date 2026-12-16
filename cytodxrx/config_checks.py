@@ -4,6 +4,8 @@ from collections.abc import Set
 
 import yaml
 
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+
 
 class _UniqueKeyLoader(yaml.SafeLoader):
     """A safe YAML loader that refuses a key given twice in one mapping."""
@@ -11,13 +13,29 @@ class _UniqueKeyLoader(yaml.SafeLoader):
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
         """Build a mapping, refusing duplicate keys at any depth.
 
-        Only the keys written in the mapping are compared: a merge key (``<<``)
-        brings in keys that an explicit key may override, as YAML allows. A key
-        that cannot be a mapping key (such as a list) is refused too.
+        The keys written in the mapping are compared, and so are those of every
+        mapping a merge key (``<<``) brings in; an explicit key may still override
+        a merged one, as YAML allows. A key that cannot be a mapping key (such as
+        a list) is refused too.
         """
+        self._check_unique_keys(node, deep=deep)
+        return super().construct_mapping(node, deep=deep)
+
+    def _check_unique_keys(self, node: yaml.MappingNode, *, deep: bool) -> None:
+        """Refuse a key written twice in this mapping or in a merged mapping."""
         seen = set()
-        for key_node, _ in node.value:
-            if key_node.tag == "tag:yaml.org,2002:merge":
+        for key_node, value_node in node.value:
+            if key_node.tag == _MERGE_TAG:
+                # a merge source is one mapping or a list of them; each is
+                # flattened into this mapping without passing through here
+                sources = (
+                    value_node.value
+                    if isinstance(value_node, yaml.SequenceNode)
+                    else [value_node]
+                )
+                for source in sources:
+                    if isinstance(source, yaml.MappingNode):
+                        self._check_unique_keys(source, deep=deep)
                 continue
             key = self.construct_object(key_node, deep=deep)
             try:
@@ -29,7 +47,6 @@ class _UniqueKeyLoader(yaml.SafeLoader):
                 msg = f"the key {key!r} is given twice{key_node.start_mark}"
                 raise yaml.constructor.ConstructorError(None, None, msg)
             seen.add(key)
-        return super().construct_mapping(node, deep=deep)
 
 
 def load_yaml(text: str, what: str, error: type[ValueError]) -> object:

@@ -8,6 +8,7 @@ Examples that need a whole design are proven in the tests named at the end of ea
 
 - $x_{w,f}$: the value of feature $f$ in well $w$, in the original units of the profiles.
 - $p(w)$, $r(w)$, $c(w)$, $L(w)$: the plate, row, column and plate layout of well $w$.
+- $u(w)$: the control a control well holds, such as DMSO.
 - $k(w)$: the kind of cells in well $w$, from the biology columns of the experiment file (one kind when there are none). Each correction below compares only wells of one kind (and, for controls, of one control), as its section says, so a difference between kinds is not fitted as an artifact. The exception is the pccma option `reference: compounds` of the control-to-interior offset, which pools the compound wells of all kinds; discover never uses it.
 - Every correction is a **shift** $\delta_{w,f}$ that is **added**: $x'_{w,f} = x_{w,f} + \delta_{w,f}$.
   It is one number per well and feature, so the same shift applies to every cell of the well.
@@ -84,8 +85,8 @@ The slope of each feature on the log cell count is fitted on the control wells, 
 
 $$
 \beta_f = \frac{\sum_{w \in C} \tilde z_w\, \tilde y_{w,f}}{\sum_{w \in C} \tilde z_w^2}, \qquad
-\tilde z_w = \log n_w - \overline{\log n}_{p(w),c(w),k(w)}, \qquad
-\tilde y_{w,f} = z_{w,f} - \bar z_{p(w),c(w),k(w),f}
+\tilde z_w = \log n_w - \overline{\log n}_{p(w),c(w),u(w),k(w)}, \qquad
+\tilde y_{w,f} = z_{w,f} - \bar z_{p(w),c(w),u(w),k(w),f}
 $$
 
 in plate-scaled units.
@@ -236,7 +237,7 @@ With 199 shuffles the smallest possible $p$ is $1/200 = 0.005$.
 | cell count                 | mean over features of the squared correlation $(\sum \tilde z \tilde y)^2 / (\sum \tilde z^2 \sum \tilde y^2)$                                         | counts, within each plate, column and kind |
 | tilt                       | correlation between each held-out layout's profiles and the row-plus-column means of the other layouts, $\sum \hat P P / \sqrt{\sum \hat P^2 \sum P^2}$ | positions within every layout at once, rebuilding every prediction |
 
-For the tilt, every feature counts equally: after centering each layout, each feature of the compound profiles is divided by its root mean square, so that a few features with a large spread cannot carry the pooled statistic (in plate-scaled units, 10 of 2,227 features of the cardiac fibrosis screen held 61% of it, and its tilt was missed). The profiles are formed within each layout (one per layout and well), and a held-out layout is predicted only from training profiles of other compounds, so a compound placed in the same row in two layouts cannot predict itself. The null shuffles the positions of every layout at once and rebuilds every prediction: with two layouts each predicts the other, and shuffling each fold on its own made the null too narrow (about 11% of noise-only cases below 0.05 instead of 5%). Proven in `tests/test_held_out_position.py`.
+For the tilt, every feature counts equally: after centering each layout, each feature of the compound profiles is divided by its root mean square, so that a few features with a large spread cannot carry the pooled statistic (in plate-scaled units, 10 of 2,227 features of the cardiac fibrosis screen held 61% of it, and its tilt was missed). The profiles are formed within each layout (one per layout, well and kind of cells, so two kinds in one well are never averaged), and a held-out layout is predicted only from training profiles of other compounds, so a compound placed in the same row in two layouts cannot predict itself. Compounds are matched by identifier: by the part that the tilt's `compound_pattern` captures when one is given (so batches of one compound count as one), and otherwise by the exact identifier, in which case two batches of one compound under different identifiers can still predict each other. The null shuffles the positions of every layout at once and rebuilds every prediction: with two layouts each predicts the other, and shuffling each fold on its own made the null too narrow (about 11% of noise-only cases below 0.05 instead of 5%). Proven in `tests/test_held_out_position.py`.
 
 The between-group share, within one block centered on its mean, is $\sum_g n_g \bar y_g^2 / \sum_w y_w^2$: 0 when the groups have the same mean, 1 when each group is constant.
 

@@ -1,5 +1,7 @@
 """Tests of the held-out test that the tilt correction uses for detection."""
 
+import dataclasses
+
 import numpy as np
 
 from cytodxrx.correction import CorrectionContext
@@ -160,3 +162,20 @@ def test_left_out_compounds_do_not_shift_the_training_means() -> None:
     )
     evidence = held_out_map_test(profiles, N_ROWS, N_COLUMNS)
     assert not evidence.tested or abs(evidence.statistic) < 1e-9
+
+
+def test_batches_of_one_compound_are_left_out_together_with_a_pattern() -> None:
+    # The shared-compound design, with the second layout's compounds under a new
+    # batch suffix. Matched by exact identifier, the batches stay in each other's
+    # training profiles and predict each other (a statistic of about 0.5); with a
+    # pattern that captures the compound without its batch, every compound is
+    # left out of the other layout's training, and nothing is left to test.
+    context, values = _shared_compounds_context()
+    batch = np.where(context.plate_layout == 0, "-001", "-002")
+    context = dataclasses.replace(
+        context,
+        compound=np.char.add(context.compound.astype(str), batch).astype(object),
+    )
+    assert TiltCorrection().detect(values, context).statistic > 0.4
+    with_pattern = TiltCorrection(compound_pattern=r"^(K\d+)-")
+    assert not with_pattern.detect(values, context).tested

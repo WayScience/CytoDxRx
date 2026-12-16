@@ -8,8 +8,10 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from cytodxrx.correction import CorrectionContext
 from cytodxrx.position_map import (
     backfit_median_map,
+    compound_profiles,
     least_squares_slope,
     shrink_amplitude,
     weighted_median_slope,
@@ -63,3 +65,33 @@ def test_a_shrunk_amplitude_lies_between_its_own_and_the_shared_value(
     own = amplitudes[0][0]
     shrunk = shrink_amplitude(amplitudes, 0)
     assert min(own, shared) - 1e-9 <= shrunk <= max(own, shared) + 1e-9
+
+
+@pytest.mark.parametrize("grouping", ["layout_well", "compound_position"])
+def test_kinds_of_cells_in_one_well_are_never_averaged(grouping: str) -> None:
+    # One layout on two plates whose platemaps put the kinds of cells
+    # differently in the same four wells: A, A, B, B on the first plate and
+    # A, B, A, B on the second. Kind A reads 0 and kind B 10, with no position
+    # effect. Averaged across kinds, the wells would read 0, 5, 5, 10 and look
+    # like a position pattern; kept apart, every profile is 0 after centering.
+    kind = ["A", "A", "B", "B", "A", "B", "A", "B"]
+    context = CorrectionContext(
+        features=("f",),
+        plate=np.array(["P1"] * 4 + ["P2"] * 4),
+        well=np.array(["A03", "A04", "A05", "A06"] * 2),
+        role=np.array(["compound"] * 8),
+        row=np.zeros(8, dtype=int),
+        column=np.array([3, 4, 5, 6] * 2),
+        compound=np.array(["K1", "K2", "K3", "K4"] * 2, dtype=object),
+        plate_layout=np.zeros(8, dtype=int),
+        cell_count=np.full(8, np.nan),
+        n_rows=8,
+        n_columns=12,
+        kind=np.array(kind, dtype=object),
+    )
+    values = np.array([[0.0 if k == "A" else 10.0] for k in kind])
+    profiles = compound_profiles(values, context, np.arange(8), grouping)
+    assert np.allclose(profiles.values, 0.0)
+    # one profile per well (or compound) and kind: six pairs, not four wells
+    assert len(profiles.values) == 6
+    assert sorted(set(profiles.kinds)) == ["A", "B"]
