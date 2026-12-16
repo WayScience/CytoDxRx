@@ -16,9 +16,20 @@ pooled over the positions and features of all held-out layouts:
 
 ``sum(predicted * observed) / sqrt(sum(predicted ** 2) * sum(observed ** 2))``
 
-Its null distribution comes from shuffling which position's prediction goes with
-which observed profile within each held-out layout, which keeps both sets of
-profiles intact.
+Two rules keep biology out of the prediction:
+
+- profiles are formed within each layout (one per layout and well), so no
+  training profile holds wells of the held-out layout;
+- training profiles of compounds that the held-out layout also holds are left
+  out, so a compound sitting in the same row in two layouts cannot predict
+  itself.
+
+Its null distribution comes from shuffling which position each profile sits at,
+within each layout, and recomputing the whole statistic: every held-out
+prediction is rebuilt from the shuffled training layouts. Shuffling the positions
+of all layouts together keeps the dependence between folds (with two layouts,
+each predicts the other), which shuffling each fold's predictions on its own
+would break, making the null too narrow.
 This follows the leave-one-out row classifier of the cardiac fibrosis analyses,
 with layouts held out instead of plates, so that replicate plates of a layout
 cannot leak their compounds into the prediction.
@@ -56,6 +67,32 @@ def _row_plus_column_means(
     return row_mean, column_mean
 
 
+def _statistic(
+    centered: np.ndarray,
+    rows: np.ndarray,
+    columns: np.ndarray,
+    folds: list[tuple[np.ndarray, np.ndarray]],
+    plate_size: tuple[int, int],
+) -> float:
+    """Return the pooled correlation of the held-out predictions and profiles.
+
+    Each fold is a held-out layout's profiles and the training profiles allowed
+    to predict them. Returns NaN when the predictions or profiles do not vary.
+    """
+    numerator = predicted_energy = observed_energy = 0.0
+    for held_out, training in folds:
+        row_mean, column_mean = _row_plus_column_means(
+            centered[training], rows[training], columns[training], *plate_size
+        )
+        predicted = row_mean[rows[held_out]] + column_mean[columns[held_out]]
+        observed = centered[held_out]
+        numerator += float((predicted * observed).sum())
+        predicted_energy += float((predicted**2).sum())
+        observed_energy += float((observed**2).sum())
+    denominator = np.sqrt(predicted_energy * observed_energy)
+    return numerator / denominator if denominator > 0 else float("nan")
+
+
 def held_out_map_test(
     profiles: CompoundProfiles,
     n_rows: int,
@@ -68,8 +105,8 @@ def held_out_map_test(
     Parameters
     ----------
     profiles : cytodxrx.position_map.CompoundProfiles
-        Replicate-averaged compound profiles with their rows, columns (both
-        zero-based) and layouts.
+        Compound profiles of one layout each, with their rows, columns (both
+        zero-based), layouts and, when known, compounds.
     n_rows, n_columns : int
         The size of the plate.
     n_permutations : int, optional
@@ -80,55 +117,46 @@ def held_out_map_test(
     Returns
     -------
     cytodxrx.correction.Evidence
-        The permutation test, or untested with fewer than two layouts.
+        The permutation test; untested with fewer than two layouts, when no
+        layout has training profiles left, or when the profiles do not vary.
     """
     layouts = list(dict.fromkeys(profiles.layouts))
     if len(layouts) < MIN_LAYOUTS:
         return Evidence.untested("needs compound wells in two plate layouts")
     # center each layout, so a layout's overall level is not a position effect
     centered = profiles.values.copy()
-    for layout in layouts:
-        members = profiles.layouts == layout
+    members_of = {layout: np.where(profiles.layouts == layout)[0] for layout in layouts}
+    for members in members_of.values():
         centered[members] -= centered[members].mean(axis=0)
-    agreements = []
-    numerator = 0.0
-    predicted_energy = 0.0
-    observed_energy = 0.0
+    folds = []
     for layout in layouts:
         held_out = profiles.layouts == layout
         training = ~held_out
-        row_mean, column_mean = _row_plus_column_means(
-            centered[training],
-            profiles.rows[training],
-            profiles.columns[training],
-            n_rows,
-            n_columns,
+        if profiles.compounds is not None:
+            # a compound of the held-out layout would carry its own effect into
+            # the prediction of its position
+            training &= ~np.isin(profiles.compounds, profiles.compounds[held_out])
+        if training.any():
+            folds.append((held_out, training))
+    if not folds:
+        return Evidence.untested(
+            "every compound of each layout is also in the other layouts"
         )
-        predicted = (
-            row_mean[profiles.rows[held_out]] + column_mean[profiles.columns[held_out]]
-        )
-        observed = centered[held_out]
-        # agreement[i, j] is the dot product of the prediction for position i with
-        # the profile observed at position j; the observed statistic sums its
-        # diagonal, and a permutation sums a shuffled diagonal
-        agreement = predicted @ observed.T
-        agreements.append(agreement)
-        numerator += float(np.trace(agreement))
-        predicted_energy += float((predicted**2).sum())
-        observed_energy += float((observed**2).sum())
-    denominator = np.sqrt(predicted_energy * observed_energy)
-    if denominator == 0:
-        return Evidence.untested("the compound profiles do not vary")
+    plate_size = (n_rows, n_columns)
+    observed = _statistic(centered, profiles.rows, profiles.columns, folds, plate_size)
     rng = np.random.default_rng(seed)
     null = np.empty(n_permutations)
     for draw in range(n_permutations):
-        total = 0.0
-        for agreement in agreements:
-            order = rng.permutation(agreement.shape[0])
-            total += float(agreement[order, np.arange(agreement.shape[0])].sum())
-        null[draw] = total / denominator
+        # move every profile to another position of its own layout, in all
+        # layouts at once, and rebuild every prediction
+        order = np.arange(len(centered))
+        for members in members_of.values():
+            order[members] = rng.permutation(members)
+        null[draw] = _statistic(
+            centered, profiles.rows[order], profiles.columns[order], folds, plate_size
+        )
     return permutation_evidence(
-        numerator / denominator,
+        observed,
         null,
         "correlation between each held-out plate layout's compound profiles and "
         "the row-plus-column map of the other layouts",

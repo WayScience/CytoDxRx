@@ -268,12 +268,16 @@ class CompoundProfiles:
         The zero-based column of each profile.
     layouts : numpy.ndarray
         The plate layout number of each profile.
+    compounds : numpy.ndarray, optional
+        The compound of each profile, when known; the held-out test leaves out
+        training profiles of the held-out layout's compounds.
     """
 
     values: np.ndarray
     rows: np.ndarray
     columns: np.ndarray
     layouts: np.ndarray
+    compounds: np.ndarray | None = None
 
 
 def compound_profiles(
@@ -341,6 +345,9 @@ def compound_profiles(
             context.row[first_well_of_profile],
             context.column[first_well_of_profile] - 1,
             context.plate_layout[first_well_of_profile],
+            keys["compound"].to_numpy()[
+                pd.Series(range(len(wells))).groupby(profile_number).first().to_numpy()
+            ],
         )
     if replicate_grouping == "layout_well":
         frame = pd.DataFrame(values[wells])
@@ -360,11 +367,23 @@ def compound_profiles(
             .drop_duplicates("well")
             .set_index("well")
         )
+        compound_of = (
+            pd.DataFrame(
+                {
+                    "layout": context.plate_layout[wells],
+                    "well": context.well[wells],
+                    "compound": context.compound[wells],
+                }
+            )
+            .drop_duplicates(["layout", "well"])
+            .set_index(["layout", "well"])["compound"]
+        )
         return CompoundProfiles(
             averaged.to_numpy(dtype=float),
             position.loc[layout_and_well["well"], "row"].to_numpy(),
             position.loc[layout_and_well["well"], "column"].to_numpy() - 1,
             layout_and_well["layout"].to_numpy(),
+            compound_of.loc[pd.MultiIndex.from_frame(layout_and_well)].to_numpy(),
         )
     msg = f"unknown replicate_grouping {replicate_grouping!r}"
     raise ValueError(msg)

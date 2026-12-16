@@ -201,7 +201,9 @@ class TiltCorrection(Correction):
         wells = self._fitting_wells(context)
         if len(wells) == 0:
             return Evidence.untested("no compound wells")
-        profiles = compound_profiles(values, context, wells, "compound_position")
+        # one profile per layout and well, so that no profile mixes wells of two
+        # layouts and a held-out layout stays out of its own prediction
+        profiles = compound_profiles(values, context, wells, "layout_well")
         return held_out_map_test(profiles, context.n_rows, context.n_columns)
 
     def fit(self, values: np.ndarray, context: CorrectionContext) -> FittedCorrection:

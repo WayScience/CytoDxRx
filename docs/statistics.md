@@ -234,7 +234,9 @@ With 199 shuffles the smallest possible $p$ is $1/200 = 0.005$.
 | control-column offset      | mean over features of the share of within-plate variance of the controls that lies between control columns                                                    | columns, within each plate and kind of cells |
 | control-to-interior offset | the same share between the outer columns and their interior reference (the same control on the same kind of cells)                                            | the two labels, within each layout, control and kind |
 | cell count                 | mean over features of the squared correlation $(\sum \tilde z \tilde y)^2 / (\sum \tilde z^2 \sum \tilde y^2)$                                         | counts, within each plate, column and kind |
-| tilt                       | correlation between each held-out layout's profiles and the row-plus-column means of the other layouts, $\sum \hat P P / \sqrt{\sum \hat P^2 \sum P^2}$ | positions, within each held-out layout |
+| tilt                       | correlation between each held-out layout's profiles and the row-plus-column means of the other layouts, $\sum \hat P P / \sqrt{\sum \hat P^2 \sum P^2}$ | positions within every layout at once, rebuilding every prediction |
+
+For the tilt, the profiles are formed within each layout (one per layout and well), and a held-out layout is predicted only from training profiles of other compounds, so a compound placed in the same row in two layouts cannot predict itself. The null shuffles the positions of every layout at once and rebuilds every prediction: with two layouts each predicts the other, and shuffling each fold on its own made the null too narrow (about 11% of noise-only cases below 0.05 instead of 5%). Proven in `tests/test_held_out_position.py`.
 
 The between-group share, within one block centered on its mean, is $\sum_g n_g \bar y_g^2 / \sum_w y_w^2$: 0 when the groups have the same mean, 1 when each group is constant.
 

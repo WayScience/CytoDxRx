@@ -43,12 +43,12 @@ Seal et al. (2026) and Rezvani et al. (2022), cited in `CITATION.cff`, both trea
 
 Each correction has a permutation test, and a correction is applied before the next one is fitted only when its test finds the artifact (p below 0.01, with 199 shuffles):
 
-| Technical artifact        | Statistic                                                                                                           | Shuffled                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `control_column_offset`   | share of the within-plate variance of the control wells of one kind that lies between control columns               | columns, within each plate and kind             |
-| `control_interior_offset` | share of the within-layout variance that lies between the outer columns and their interior reference                | the two labels, within layout, control and kind |
-| `cell_count`              | squared correlation between the log cell count and each feature of the control wells, within plate, column and kind | counts, within each plate, column and kind      |
-| `tilt`                    | correlation between each held-out plate layout's compound profiles and the row-plus-column map of the other layouts | positions, within each held-out layout          |
+| Technical artifact        | Statistic                                                                                                           | Shuffled                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `control_column_offset`   | share of the within-plate variance of the control wells of one kind that lies between control columns               | columns, within each plate and kind                                |
+| `control_interior_offset` | share of the within-layout variance that lies between the outer columns and their interior reference                | the two labels, within layout, control and kind                    |
+| `cell_count`              | squared correlation between the log cell count and each feature of the control wells, within plate, column and kind | counts, within each plate, column and kind                         |
+| `tilt`                    | correlation between each held-out plate layout's compound profiles and the row-plus-column map of the other layouts | positions within every layout at once, rebuilding every prediction |
 
 The tilt test holds out whole plate layouts, so replicate plates of a layout cannot leak their compounds into the prediction; it needs at least two layouts.
 The numbers that decide are in `cytodxrx.decision_rules`.
