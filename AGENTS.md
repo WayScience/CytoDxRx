@@ -25,6 +25,8 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html   # docs, warn
 - `cytodxrx/`: the package (flat layout). One module per concept, with numpy-style docstrings.
   - `cytodxrx/corrections/`: one module per technical artifact; each holds only its
     `Correction` class (detect and fit) and helpers specific to it.
+  - `cytodxrx/plan/`: the correction plan file (`correction_plan`) and applying it
+    (`apply`).
   - Shared numerics live in utility modules, not in a correction: `group_statistics`
     (centering and clipping within groups), `position_map` (row-plus-column maps,
     amplitudes, shrinkage), `permutation_tests`, `plate_scaling`, `config_checks`.
@@ -34,7 +36,9 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html   # docs, warn
   design builders are in `tests/conftest.py`. Parameterize cases of one behavior.
 - `docs/`: Sphinx (furo theme, myst-nb), published to GitHub Pages on pushes to `main`.
   `docs/python-api.md` builds the API reference from the docstrings; add a new module
-  there. `docs/examples/` holds notebooks committed after they are run.
+  there. `docs/examples/` holds notebooks committed after they are run;
+  `docs/statistics.md` states the adjustments as formulas, with examples the tests
+  run; `docs/_static/` holds static media such as the README animation.
 
 ## Conventions
 

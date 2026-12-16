@@ -8,17 +8,17 @@ import pandas as pd
 import pytest
 import yaml
 
-from cytodxrx.apply_plan import apply_correction_plan, apply_correction_plan_to_parquet
 from cytodxrx.cli import main
-from cytodxrx.correction_plan import (
+from cytodxrx.discover import discover_corrections
+from cytodxrx.exceptions import ExperimentError
+from cytodxrx.experiment_file import read_experiment_file
+from cytodxrx.plan.apply import apply_correction_plan, apply_correction_plan_to_parquet
+from cytodxrx.plan.correction_plan import (
     CorrectionPlanError,
     correction_plan_from_dict,
     correction_plan_to_dict,
     read_correction_plan,
 )
-from cytodxrx.discover import discover_corrections
-from cytodxrx.exceptions import ExperimentError
-from cytodxrx.experiment_file import read_experiment_file
 from cytodxrx.simulation import PlantedArtifacts, write_simulated_experiment
 
 

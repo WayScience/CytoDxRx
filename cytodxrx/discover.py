@@ -21,7 +21,6 @@ import pandas as pd
 from cytodxrx import __version__
 from cytodxrx.correction import Evidence
 from cytodxrx.correction_pipeline import CorrectionRun, found, run_corrections
-from cytodxrx.correction_plan import CorrectionPlan, PlanEntry, write_correction_plan
 from cytodxrx.correction_registry import CORRECTION_ORDER
 from cytodxrx.correction_table import write_correction_table
 from cytodxrx.decision_rules import N_PERMUTATIONS, SIGNIFICANCE_LEVEL
@@ -31,6 +30,11 @@ from cytodxrx.inspect_design import (
     experiment_from_file,
     inspect_experiment,
     write_inspection,
+)
+from cytodxrx.plan.correction_plan import (
+    CorrectionPlan,
+    PlanEntry,
+    write_correction_plan,
 )
 from cytodxrx.profiles_io import read_profiles
 from cytodxrx.report import write_report
@@ -54,7 +58,7 @@ class DiscoveryResult:
 
     Attributes
     ----------
-    plan : cytodxrx.correction_plan.CorrectionPlan
+    plan : cytodxrx.plan.correction_plan.CorrectionPlan
         The correction plan.
     run : cytodxrx.correction_pipeline.CorrectionRun
         The detection and the fits.

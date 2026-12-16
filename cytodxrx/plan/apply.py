@@ -18,7 +18,6 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from cytodxrx import __version__
-from cytodxrx.correction_plan import CorrectionPlan, read_correction_plan
 from cytodxrx.correction_table import (
     KEY_COLUMNS,
     add_correction_table,
@@ -27,6 +26,7 @@ from cytodxrx.correction_table import (
 )
 from cytodxrx.design import WELL
 from cytodxrx.exceptions import ExperimentError
+from cytodxrx.plan.correction_plan import CorrectionPlan, read_correction_plan
 from cytodxrx.plate import PlateFormat
 
 
@@ -87,7 +87,7 @@ def apply_correction_plan(
 
     Raises
     ------
-    cytodxrx.correction_plan.CorrectionPlanError
+    cytodxrx.plan.correction_plan.CorrectionPlanError
         If the plan breaks a rule.
     cytodxrx.exceptions.ExperimentError
         If a table changed since the plan was written, or a row's plate and well

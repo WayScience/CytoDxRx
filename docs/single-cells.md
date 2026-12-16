@@ -12,6 +12,6 @@ When the input and the output are both one parquet file, `apply` reads and write
 cytodxrx apply out/correction_plan.yaml cells.parquet --output cells_corrected.parquet
 ```
 
-From Python, `cytodxrx.apply_plan.apply_correction_plan_to_parquet` does the same with a chosen batch size.
+From Python, `cytodxrx.plan.apply.apply_correction_plan_to_parquet` does the same with a chosen batch size.
 The output keeps every column and its type; only the corrected features change.
 A cell whose plate and well have no correction (a well that was not in the well-level profiles) is an error, so cells are never left uncorrected silently.

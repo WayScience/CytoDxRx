@@ -26,8 +26,8 @@ from cytodxrx.plate import row_label
 
 if TYPE_CHECKING:
     from cytodxrx.correction_pipeline import ArtifactResult
-    from cytodxrx.correction_plan import PlanEntry
     from cytodxrx.discover import DiscoveryResult
+    from cytodxrx.plan.correction_plan import PlanEntry
 
 _STYLE = """
 body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 980px;

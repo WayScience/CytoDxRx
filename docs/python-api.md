@@ -8,9 +8,9 @@ The command line (`cytodxrx inspect`, `discover`, `apply`) calls these functions
 .. autofunction:: cytodxrx.experiment_file.read_experiment_file
 .. autofunction:: cytodxrx.inspect_design.inspect_experiment
 .. autofunction:: cytodxrx.discover.discover_corrections
-.. autofunction:: cytodxrx.correction_plan.read_correction_plan
-.. autofunction:: cytodxrx.apply_plan.apply_correction_plan
-.. autofunction:: cytodxrx.apply_plan.apply_correction_plan_to_parquet
+.. autofunction:: cytodxrx.plan.correction_plan.read_correction_plan
+.. autofunction:: cytodxrx.plan.apply.apply_correction_plan
+.. autofunction:: cytodxrx.plan.apply.apply_correction_plan_to_parquet
 ```
 
 ## Inputs
@@ -79,14 +79,14 @@ The command line (`cytodxrx inspect`, `discover`, `apply`) calls these functions
    :members:
    :exclude-members: discover_corrections
 
-.. automodule:: cytodxrx.correction_plan
+.. automodule:: cytodxrx.plan.correction_plan
    :members:
    :exclude-members: read_correction_plan
 
 .. automodule:: cytodxrx.correction_table
    :members:
 
-.. automodule:: cytodxrx.apply_plan
+.. automodule:: cytodxrx.plan.apply
    :members:
    :exclude-members: apply_correction_plan, apply_correction_plan_to_parquet
 

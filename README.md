@@ -7,7 +7,7 @@
 
 Diagnose and correct technical artifacts in image-based profiles.
 
-![CytoDxRx inspects the plate design, discovers artifacts, has a person review each correction, and applies the approved ones](docs/overview.gif)
+![CytoDxRx inspects the plate design, discovers artifacts, has a person review each correction, and applies the approved ones](docs/_static/overview.gif)
 
 A well's profile reflects where it sat on the plate and how many cells grew in it, not only what was in it.
 CytoDxRx finds these position and cell-count effects and corrects only those the plate design can separate from biology.
@@ -105,7 +105,7 @@ result = discover_corrections(experiment, "demo/out")
 
 # 4. Apply: add the approved corrections to the profiles. The corrected profiles
 # keep their columns and original units, and the provenance lists what was applied.
-from cytodxrx.apply_plan import apply_correction_plan
+from cytodxrx.plan.apply import apply_correction_plan
 
 # 4a. Well-level profiles, the ones discover was fitted on.
 corrected_wells, provenance = apply_correction_plan(
@@ -137,7 +137,7 @@ uv run cytodxrx apply demo/out/correction_plan.yaml cells.parquet --output cells
 
 The [example notebook](docs/examples/simulated_experiment.ipynb) walks through each step.
 Your own data needs a short [experiment file](docs/inputs.md) that points to the profiles and platemaps.
-[STATISTICS.md](https://github.com/WayScience/CytoDxRx/blob/main/STATISTICS.md) states every adjustment as a formula, with worked examples that the tests run.
+[The statistics page](docs/statistics.md) states every adjustment as a formula, with worked examples that the tests run.
 
 CytoDxRx starts after image analysis, cell quality control and aggregation, and returns profiles in their original units.
 Normalize and select features afterwards, for example with [pycytominer](https://github.com/cytomining/pycytominer).

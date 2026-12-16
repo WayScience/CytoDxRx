@@ -9,17 +9,17 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from cytodxrx import __version__
-from cytodxrx.apply_plan import (
-    apply_correction_plan,
-    apply_correction_plan_to_parquet,
-    write_provenance,
-)
 from cytodxrx.discover import discover_corrections
 from cytodxrx.experiment_file import read_experiment_file
 from cytodxrx.inspect_design import (
     describe_inspection,
     inspect_experiment,
     write_inspection,
+)
+from cytodxrx.plan.apply import (
+    apply_correction_plan,
+    apply_correction_plan_to_parquet,
+    write_provenance,
 )
 from cytodxrx.profiles_io import read_profiles
 

@@ -1,4 +1,4 @@
-"""Draw docs/overview.gif, the animation at the top of the README.
+"""Draw docs/_static/overview.gif, the animation at the top of the README.
 
 The animation runs CytoDxRx on the simulated screen of the README's toy example
 (eight plates, four plate layouts, a planted row-plus-column tilt) and shows,
@@ -21,13 +21,13 @@ import pandas as pd
 from matplotlib.colors import ListedColormap
 from PIL import Image
 
-from cytodxrx.apply_plan import apply_correction_plan
 from cytodxrx.discover import discover_corrections
 from cytodxrx.experiment_file import read_experiment_file
 from cytodxrx.inspect_design import inspect_experiment
+from cytodxrx.plan.apply import apply_correction_plan
 from cytodxrx.simulation import PlantedArtifacts, write_simulated_experiment
 
-OUTPUT = Path(__file__).parent / "overview.gif"
+OUTPUT = Path(__file__).parent / "_static" / "overview.gif"
 STEPS = ["inspect", "discover", "review", "apply"]
 N_ROWS, N_COLUMNS = 8, 12
 PLATE_KEY = ["Metadata_Plate", "Metadata_Well"]
@@ -372,7 +372,7 @@ def save_gif(frames: list[tuple[Image.Image, int]], path: Path) -> None:
 
 
 def main() -> None:
-    """Run the toy example and write docs/overview.gif."""
+    """Run the toy example and write docs/_static/overview.gif."""
     with tempfile.TemporaryDirectory() as folder:
         run = run_toy_example(Path(folder))
     save_gif(draw_frames(run), OUTPUT)

@@ -40,7 +40,7 @@ exclude_patterns = ["_build", "_autosummary", "**.ipynb_checkpoints"]
 html_theme = "furo"
 html_title = "CytoDxRx"
 # The logo, for light and dark themes, from the repository's logo folder.
-html_static_path = ["../logo"]
+html_static_path = ["_static", "../logo"]
 html_theme_options = {
     "light_logo": "with-text-for-light-bg.svg",
     "dark_logo": "with-text-for-dark-bg.svg",

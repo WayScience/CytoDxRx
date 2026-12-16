@@ -1,9 +1,9 @@
-"""Run every example of STATISTICS.md, so the document and the code agree."""
+"""Run every example of docs/statistics.md, so the document and the code agree."""
 
 import doctest
 from pathlib import Path
 
-STATISTICS = Path(__file__).parents[1] / "STATISTICS.md"
+STATISTICS = Path(__file__).parents[1] / "docs" / "statistics.md"
 
 
 def test_the_examples_of_statistics_md_run_as_written() -> None:
