@@ -105,3 +105,36 @@ def test_detection_profiles_never_mix_layouts() -> None:
     k00 = profiles.compounds == "K00"
     assert sorted(profiles.layouts[k00].tolist()) == [0, 1]
     assert len(profiles.values) == 2 * 16
+
+
+def _tilt_and_one_loud_feature(seed: int = 0) -> CompoundProfiles:
+    """Four layouts of noise with a row tilt in 20 features and one loud feature.
+
+    The 20 features share a row tilt as large as their noise; a 21st feature is
+    noise only, a thousand times larger, as a feature whose plate scale was
+    divided by a tiny control MAD would be.
+    """
+    rng = np.random.default_rng(seed)
+    n_layouts, n_features = 4, 20
+    rows = np.tile(np.repeat(np.arange(N_ROWS), 4), n_layouts)
+    columns = np.concatenate(
+        [rng.permutation(np.tile(np.arange(2, 6), N_ROWS)) for _ in range(n_layouts)]
+    )
+    tilt = rng.normal(size=(N_ROWS, n_features))
+    quiet = tilt[rows] + rng.normal(size=(len(rows), n_features))
+    loud = 1000 * rng.normal(size=(len(rows), 1))
+    return CompoundProfiles(
+        np.hstack([quiet, loud]),
+        rows,
+        columns,
+        np.repeat(np.arange(n_layouts), 4 * N_ROWS),
+        np.array([f"K{i}" for i in range(len(rows))]),
+    )
+
+
+def test_one_loud_feature_cannot_hide_a_tilt() -> None:
+    # Pooled in its own units, the loud feature would hold nearly all of the
+    # statistic and drown the tilt; each feature counts equally, so the tilt the
+    # other 20 share is found.
+    evidence = held_out_map_test(_tilt_and_one_loud_feature(), N_ROWS, N_COLUMNS)
+    assert found(evidence)

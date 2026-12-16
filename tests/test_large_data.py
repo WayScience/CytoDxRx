@@ -123,13 +123,14 @@ def test_screen_tilt_is_removed_and_replicates_still_agree(tmp_path: Path) -> No
     # shrink the row effect of the compound wells and make wells alike less for
     # sharing a position, while replicates of a compound stay as distinct from
     # other compounds as before.
-    # The tilt is included on request: in plate-scaled units (each plate divided
-    # by its control MAD) the held-out test gives p of about 0.04 on this screen,
-    # above the 0.01 level, although it gives 0.005 on the screen's own well
-    # medians; why the plate scaling weakens the test is an open question.
+    # The tilt must be found and proposed. Its test weighs every feature
+    # equally; pooled in plate-scaled units, a few features whose controls barely
+    # vary carried the statistic and the tilt was missed (p of about 0.04).
     experiment = read_experiment_file(cardiac_screen_experiment(tmp_path))
-    result = discover_corrections(experiment, tmp_path / "out", include=("tilt",))
-    assert result.run.result("tilt").applied
+    result = discover_corrections(experiment, tmp_path / "out")
+    tilt = next(e for e in result.plan.entries if e.technical_artifact == "tilt")
+    assert tilt.found
+    assert tilt.status == "proposed"
     corrected, _ = apply_correction_plan(
         _approve_proposed(tmp_path / "out"), result.profiles
     )

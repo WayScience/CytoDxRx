@@ -11,6 +11,13 @@ so they cannot make the prediction work.
 For each held-out layout ``L``, the map at a position is the mean profile of its
 row plus the mean profile of its column, over the other layouts (each centered on
 its feature means first).
+
+Every feature counts equally: after centering, each feature is divided by its
+root mean square over all compound profiles. Without this, a few features with a
+large spread would carry the pooled statistic; in plate-scaled units, where each
+plate is divided by its control MAD, a feature whose controls barely vary gets a
+large spread, and on the cardiac fibrosis screen 10 of 2,227 features carried 61%
+of the statistic and hid a tilt that the other features share.
 The statistic is the correlation between the predicted and the observed profiles,
 pooled over the positions and features of all held-out layouts:
 
@@ -134,6 +141,11 @@ def held_out_map_test(
     members_of = {layout: np.where(profiles.layouts == layout)[0] for layout in layouts}
     for members in members_of.values():
         centered[members] -= centered[members].mean(axis=0)
+    # every feature counts equally: unit root mean square over the profiles; a
+    # feature that does not vary is left out
+    spread = np.sqrt((centered**2).mean(axis=0))
+    varies = spread > 0
+    centered = centered[:, varies] / spread[varies]
     folds = []
     for layout in layouts:
         held_out = profiles.layouts == layout
