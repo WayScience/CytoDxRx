@@ -75,22 +75,31 @@ def well_grid(values: pd.Series) -> np.ndarray:
     return grid
 
 
-def position_view(profiles: pd.DataFrame, feature: str) -> np.ndarray:
-    """One feature by well position: robust z-score per plate, median over plates.
+def position_view(
+    values: pd.Series, reference: pd.DataFrame, feature: str, *, center: bool = True
+) -> np.ndarray:
+    """Values of one feature by well position, in the units of the uncorrected plates.
 
-    Compounds sit at different positions in each plate layout, so the median
-    over plates averages their effects away and leaves what position adds.
+    Each well's value is divided by its plate's scale (1.4826 times the MAD of the
+    uncorrected ``reference`` profiles) and, when ``center``, first has the
+    plate's median taken away; the median over plates is drawn. Every panel uses
+    the same scale, so the panels differ only by what was corrected. Compounds sit
+    at different positions in each plate layout, so the median over plates
+    averages their effects away and leaves what position adds.
     """
-    by_plate = profiles.groupby("Metadata_Plate")[feature]
-    center = by_plate.transform("median")
+    by_plate = reference.groupby("Metadata_Plate")[feature]
+    median = by_plate.transform("median")
     spread = by_plate.transform(lambda x: 1.4826 * (x - x.median()).abs().median())
-    scored = profiles.assign(z=(profiles[feature] - center) / spread)
-    return well_grid(scored.groupby("Metadata_Well")["z"].median())
+    scored = (values - median) / spread if center else values / spread
+    return well_grid(scored.groupby(reference["Metadata_Well"]).median())
 
 
 def strongest_position_feature(profiles: pd.DataFrame, features: list[str]) -> str:
     """The feature whose position view varies most, to show the tilt clearly."""
-    return max(features, key=lambda f: np.nanstd(position_view(profiles, f)))
+    return max(
+        features,
+        key=lambda f: np.nanstd(position_view(profiles[f], profiles, f)),
+    )
 
 
 def role_grid(platemap: pd.DataFrame) -> np.ndarray:
@@ -190,8 +199,15 @@ def p_value_line(entries: list, artifact: str, label: str) -> str:
 def draw_frames(run: dict) -> list[tuple[Image.Image, int]]:
     """Every frame of the animation, with how long it stays on screen."""
     feature = strongest_position_feature(run["before"], run["features"])
-    before = position_view(run["before"], feature)
-    after = position_view(run["after"], feature)
+    before = position_view(run["before"][feature], run["before"], feature)
+    after = position_view(run["after"][feature], run["before"], feature)
+    # what the corrections take away from each well, scaled and then aggregated
+    removed = position_view(
+        run["before"][feature] - run["after"][feature],
+        run["before"],
+        feature,
+        center=False,
+    )
     limit = float(np.nanmax(np.abs(before)))
     grades = {
         entry["technical_artifact"]: entry["identifiability"].replace("_", " ")
@@ -254,7 +270,7 @@ def draw_frames(run: dict) -> list[tuple[Image.Image, int]]:
     frames.append((to_image(fig), HOLD["inspect"]))
 
     fig, plate, text = new_frame("discover")
-    draw_values(plate, before - after, "fitted corrections", limit)
+    draw_values(plate, removed, "what the corrections remove", limit)
     write_text(
         text,
         "Discover artifacts",

@@ -70,7 +70,7 @@ So 1/6 maps to $10 + (1/6 - 1/8)/(1/4) \times 10 = 11.667$, 1/2 to 25, and 5/6 t
 **Control-column offset.** On each plate, the controls of each column that holds only controls are matched onto the pooled controls of all those columns of the plate: $\delta_{w,f} = \text{matched} - x_{w,f}$.
 For example, column 2 holding 0 and 1 and column 11 holding 10 and 11 pool to 0, 1, 10, 11; two wells per column sit at percentiles 1/4 and 3/4, which map to 0.5 and 10.5, so column 2 moves by 0.5 and 9.5 and column 11 by −9.5 and −0.5.
 
-**Control-to-interior offset.** In each plate layout, every well of a column without compounds is matched onto the layout's compound wells.
+**Control-to-interior offset.** In each plate layout, the wells in use (not empty) of each column without compounds are matched onto the layout's compound wells; empty wells are never corrected.
 
 Proven in `tests/test_corrections.py`: `test_control_columns_are_mapped_onto_the_pooled_controls` and `test_an_outer_column_is_mapped_onto_its_layouts_compounds`.
 

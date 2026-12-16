@@ -126,13 +126,13 @@ The imports are placed at the step that uses them, to show what each step needs;
 From the command line:
 
 ```bash
-cytodxrx inspect demo/experiment.yaml
-cytodxrx discover demo/experiment.yaml --output-dir demo/out
-cytodxrx apply demo/out/correction_plan.yaml demo/profiles.parquet --output demo/corrected.parquet
+uv run cytodxrx inspect demo/experiment.yaml
+uv run cytodxrx discover demo/experiment.yaml --output-dir demo/out
+uv run cytodxrx apply demo/out/correction_plan.yaml demo/profiles.parquet --output demo/corrected.parquet
 
 # single cells: the same command; a parquet file is read and written in batches,
 # so a file larger than memory works
-cytodxrx apply demo/out/correction_plan.yaml cells.parquet --output cells_corrected.parquet
+uv run cytodxrx apply demo/out/correction_plan.yaml cells.parquet --output cells_corrected.parquet
 ```
 
 The [example notebook](docs/examples/simulated_experiment.ipynb) walks through each step.
