@@ -119,7 +119,10 @@ def apply_correction_plan_to_parquet(
     input_path : str or pathlib.Path
         A parquet file of profiles, such as single cells.
     output_path : str or pathlib.Path
-        The corrected parquet file to write, with the same columns.
+        The corrected parquet file to write, with the same columns. It must not
+        be the input file. Integer feature columns that are corrected become
+        float64, so that a fractional shift is kept. The file is written next to
+        its final path and moved there only when every batch is written.
     batch_size : int, optional
         The number of rows read at a time.
 
@@ -127,7 +130,18 @@ def apply_correction_plan_to_parquet(
     -------
     dict
         The provenance, with the number of rows written.
+
+    Raises
+    ------
+    ValueError
+        If the output is the input file.
     """
+    input_path, output_path = Path(input_path), Path(output_path)
+    if output_path.resolve() == input_path.resolve() or (
+        output_path.exists() and output_path.samefile(input_path)
+    ):
+        msg = f"the output {output_path} is the input file; choose another path"
+        raise ValueError(msg)
     plan_path = Path(plan_path).resolve()
     plan = read_correction_plan(plan_path)
     rows, columns = plan.experiment["plate_format"]
@@ -135,24 +149,36 @@ def apply_correction_plan_to_parquet(
     combined = _combined_table(plan, plan_path.parent)
     provenance = _provenance(plan, plan_path)
     source = pq.ParquetFile(input_path)
-    schema = source.schema_arrow
+    schema = _corrected_schema(source.schema_arrow, combined)
     written = 0
-    with pq.ParquetWriter(output_path, schema) as writer:
-        for batch in source.iter_batches(batch_size=batch_size):
-            frame = batch.to_pandas()
-            if combined is not None:
-                canonical = plate_format.normalize_all(frame[WELL])
-                corrected = add_correction_table(frame, combined, canonical)
-                for name in corrected.columns:
-                    if name in combined.columns and name not in KEY_COLUMNS:
-                        corrected[name] = corrected[name].astype(frame[name].dtype)
-                frame = corrected
-            writer.write_table(
-                pa.Table.from_pandas(frame, schema=schema, preserve_index=False)
-            )
-            written += len(frame)
+    partial = output_path.with_name(output_path.name + ".partial")
+    try:
+        with pq.ParquetWriter(partial, schema) as writer:
+            for batch in source.iter_batches(batch_size=batch_size):
+                frame = batch.to_pandas()
+                if combined is not None:
+                    canonical = plate_format.normalize_all(frame[WELL])
+                    frame = add_correction_table(frame, combined, canonical)
+                writer.write_table(
+                    pa.Table.from_pandas(frame, schema=schema, preserve_index=False)
+                )
+                written += len(frame)
+        partial.replace(output_path)
+    finally:
+        partial.unlink(missing_ok=True)
     provenance["rows"] = written
     return provenance
+
+
+def _corrected_schema(schema: pa.Schema, combined: pd.DataFrame | None) -> pa.Schema:
+    """Return the input schema with corrected integer feature columns as float64."""
+    if combined is None:
+        return schema
+    corrected = set(combined.columns) - set(KEY_COLUMNS)
+    for index, field in enumerate(schema):
+        if field.name in corrected and pa.types.is_integer(field.type):
+            schema = schema.set(index, field.with_type(pa.float64()))
+    return schema
 
 
 def write_provenance(provenance: dict, output_path: str | Path) -> Path:

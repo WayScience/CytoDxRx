@@ -88,6 +88,21 @@ def test_a_malformed_plan_is_an_error(discovered: Path, change, message: str) ->
         correction_plan_from_dict(raw)
 
 
+def test_a_repeated_key_in_the_plan_is_an_error(
+    discovered: Path, tmp_path: Path
+) -> None:
+    # a YAML reader would keep only the last of two status keys, so a decision
+    # written twice could approve what the first line rejected
+    text = (discovered / "out" / "correction_plan.yaml").read_text()
+    repeated = text.replace(
+        "status: rejected", "status: rejected\n  status: approved", 1
+    )
+    plan_path = tmp_path / "correction_plan.yaml"
+    plan_path.write_text(repeated)
+    with pytest.raises(CorrectionPlanError, match="'status' is given twice"):
+        read_correction_plan(plan_path)
+
+
 def test_an_inconsistent_approval_is_an_error(discovered: Path) -> None:
     # tilt was fitted after cell_count was applied, so approving tilt without
     # cell_count would apply a table fitted for a different set of corrections
@@ -168,6 +183,43 @@ def test_single_cells_are_corrected_like_their_well(
             apply_correction_plan(plan_path, wells.assign(Metadata_Plate="elsewhere"))
     finally:
         plan_path.write_text(original)
+
+
+def test_apply_to_parquet_refuses_to_overwrite_its_input(
+    discovered: Path, tmp_path: Path
+) -> None:
+    cells_path = tmp_path / "cells.parquet"
+    pd.read_parquet(discovered / "profiles.parquet").to_parquet(cells_path)
+    before = cells_path.read_bytes()
+    with pytest.raises(ValueError, match="is the input file"):
+        apply_correction_plan_to_parquet(
+            discovered / "out" / "correction_plan.yaml", cells_path, cells_path
+        )
+    assert cells_path.read_bytes() == before
+
+
+def test_apply_to_parquet_keeps_fractional_shifts_of_integer_features(
+    discovered: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "corrections").symlink_to(discovered / "out" / "corrections")
+    plan_path = out / "correction_plan.yaml"
+    plan_path.write_text((discovered / "out" / "correction_plan.yaml").read_text())
+    _approve_proposed(plan_path)
+    wells = pd.read_parquet(discovered / "profiles.parquet")
+    wells["f00"] = wells["f00"].round().astype("int64")
+    wells_path = tmp_path / "wells.parquet"
+    wells.to_parquet(wells_path, index=False)
+    apply_correction_plan_to_parquet(
+        plan_path, wells_path, tmp_path / "corrected.parquet"
+    )
+    from_file = pd.read_parquet(tmp_path / "corrected.parquet")
+    in_memory, _ = apply_correction_plan(plan_path, wells)
+    assert from_file["f00"].dtype == np.float64
+    assert from_file["f00"].to_numpy() == pytest.approx(in_memory["f00"].to_numpy())
+    assert not np.allclose(from_file["f00"], from_file["f00"].round())
+    assert not (tmp_path / "corrected.parquet.partial").exists()
 
 
 def test_the_command_line_runs_discover_and_apply(

@@ -4,12 +4,15 @@ import numpy as np
 import pytest
 
 from cytodxrx.correction import CorrectionContext
+from cytodxrx.correction_pipeline import found
 from cytodxrx.corrections.cell_count import CellCountAdjustment
 from cytodxrx.corrections.control_columns import (
     ControlColumnAlignment,
     ControlInteriorMatching,
 )
 from cytodxrx.corrections.quantile_matching import match_to_reference
+from cytodxrx.corrections.tilt import TiltCorrection
+from cytodxrx.permutation_tests import permutation_evidence
 
 
 def _context(  # noqa: PLR0917 - one argument per column of the design
@@ -21,12 +24,15 @@ def _context(  # noqa: PLR0917 - one argument per column of the design
     cell_count: list[float] | None = None,
 ) -> CorrectionContext:
     n = len(plate)
+    row = row or [0] * n
     return CorrectionContext(
         features=("f",),
         plate=np.array(plate),
-        well=np.array([f"A{c:02d}" for c in column]),
+        well=np.array(
+            [f"{chr(ord('A') + r)}{c:02d}" for r, c in zip(row, column, strict=True)]
+        ),
         role=np.array(role),
-        row=np.array(row or [0] * n),
+        row=np.array(row),
         column=np.array(column),
         compound=np.array(
             [f"x{i}" if r == "compound" else None for i, r in enumerate(role)]
@@ -113,3 +119,64 @@ def test_by_default_the_cell_count_is_not_adjusted() -> None:
         CellCountAdjustment().fit(np.zeros((3, 1)), context)
     with pytest.raises(ValueError, match="not one of"):
         CellCountAdjustment(mode="sometimes")
+
+
+def test_cell_counts_that_do_not_vary_are_not_fitted() -> None:
+    # equal counts in every control well leave no slope to fit (0 / 0)
+    context = _context(["P"] * 4, ["control"] * 4, [2, 2, 2, 2], cell_count=[100.0] * 4)
+    values = np.array([[1.0], [2.0], [3.0], [4.0]])
+    adjustment = CellCountAdjustment(mode="observed")
+    assert not adjustment.detect(values, context).tested
+    with pytest.raises(ValueError, match="do not vary"):
+        adjustment.fit(values, context)
+
+
+def test_features_that_do_not_vary_leave_cell_count_untested() -> None:
+    e = np.e
+    context = _context(
+        ["P"] * 3, ["control"] * 3, [2, 2, 2], cell_count=[e, e**2, e**3]
+    )
+    evidence = CellCountAdjustment(mode="observed").detect(np.ones((3, 1)), context)
+    assert not evidence.tested
+
+
+@pytest.mark.parametrize(
+    ("observed", "null"),
+    [(np.nan, np.zeros(5)), (1.0, np.array([0.0, np.nan])), (np.inf, np.zeros(5))],
+    ids=["observed NaN", "null NaN", "observed infinite"],
+)
+def test_a_statistic_that_is_not_finite_is_not_evidence(
+    observed: float, null: np.ndarray
+) -> None:
+    evidence = permutation_evidence(observed, null, "a statistic")
+    assert not evidence.tested
+    assert not found(evidence)
+
+
+def test_bootstrap_samples_where_the_map_is_zero_are_skipped() -> None:
+    # Three layouts, each on two plates; in each, three compounds in rows A to C of
+    # one column hold -1, 0 and 1, so the map is the row level, 0 in row B. A
+    # bootstrap resample of only the row B compound has no map energy, and its
+    # amplitude would be 0 / 0.
+    n_layouts, n_plates = 3, 2
+    plates = [
+        f"P{layout}{plate}"
+        for layout in range(n_layouts)
+        for plate in range(n_plates)
+        for _ in range(3)
+    ]
+    n = len(plates)
+    context = _context(
+        plates,
+        ["compound"] * n,
+        [5] * n,
+        row=[0, 1, 2] * (n // 3),
+        layout=[int(plate[1]) for plate in plates],
+    )
+    values = np.array([[-1.0], [0.0], [1.0]] * (n // 3))
+    fitted = TiltCorrection(
+        replicate_grouping="layout_well", amplitude_method="least_squares"
+    ).fit(values, context)
+    errors = fitted.parameters["amplitudes"]["standard_error"]
+    assert np.isfinite(errors).all()
+    assert np.isfinite(fitted.shift).all()

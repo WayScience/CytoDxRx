@@ -131,6 +131,8 @@ def test_corrections_run_in_order_with_scaled_units(
     assert np.allclose(
         run.corrected_values[controls, 0], run.context.column[controls] + 1
     )
+    # h is left out of every correction, and its missing value comes back missing
+    assert np.isnan(run.corrected_values[5, 2])
     table = run.correction_table("control_column_offset")
     assert list(table.columns) == ["Metadata_Plate", "Metadata_Well", "f", "g"]
 

@@ -268,15 +268,19 @@ class TiltCorrection(Correction):
             if not (map_values * map_values).sum() > 0:
                 continue  # the map is 0 at every position of this layout
             n_profiles = len(layout_profiles.values)
+            # a resample that lands only where the map is 0 carries no amplitude
+            # and is left out of the standard error
+            draws = (
+                rng.integers(0, n_profiles, n_profiles) for _ in range(N_BOOTSTRAP)
+            )
             bootstrap_amplitudes = [
                 self.amplitude(layout_profiles.values[draw], map_values[draw])
-                for draw in (
-                    rng.integers(0, n_profiles, n_profiles) for _ in range(N_BOOTSTRAP)
-                )
+                for draw in draws
+                if (map_values[draw] * map_values[draw]).sum() > 0
             ]
             raw_amplitudes[layout] = (
                 self.amplitude(layout_profiles.values, map_values),
-                float(np.std(bootstrap_amplitudes)),
+                float(np.std(bootstrap_amplitudes)) if bootstrap_amplitudes else 0.0,
                 n_profiles,
             )
 

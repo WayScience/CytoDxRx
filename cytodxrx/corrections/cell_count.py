@@ -228,6 +228,8 @@ class CellCountAdjustment(Correction):
         )
         feature_energy = (centered_features**2).sum(axis=0)
         varies = feature_energy > 0
+        if not varies.any():
+            return Evidence.untested("no feature varies among the control wells")
         centered_features = centered_features[:, varies]
         feature_energy = feature_energy[varies]
         count_energy = (centered_log_count**2).sum()
@@ -298,6 +300,9 @@ class CellCountAdjustment(Correction):
         centered_features = center_within_groups(
             values[counted_controls], plate_and_column
         )
+        if not np.any(centered_log_count != 0):
+            msg = "the control wells' cell counts do not vary within plate and column"
+            raise ValueError(msg)
         # least-squares slope through the origin, one per feature
         slope = (centered_log_count[:, None] * centered_features).sum(axis=0) / (
             centered_log_count**2

@@ -14,12 +14,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import matplotlib as mpl
 import numpy as np
 import pandas as pd
 
-mpl.use("Agg")
-import matplotlib.pyplot as plt
+# figures are drawn on Figure objects, never through pyplot, so that writing a
+# report leaves the caller's plotting backend and open figures alone
+from matplotlib.figure import Figure
 
 from cytodxrx.group_statistics import center_within_groups
 from cytodxrx.plate import row_label
@@ -42,11 +42,10 @@ img { max-width: 100%; }
 """
 
 
-def _png(figure: plt.Figure) -> str:
+def _png(figure: Figure) -> str:
     """Return a figure as an inline PNG image tag."""
     buffer = io.BytesIO()
     figure.savefig(buffer, format="png", dpi=110, bbox_inches="tight")
-    plt.close(figure)
     data = base64.b64encode(buffer.getvalue()).decode("ascii")
     return f'<img alt="plate drawing" src="data:image/png;base64,{data}">'
 
@@ -67,9 +66,8 @@ def _plate_drawing(grids: dict[str, np.ndarray], label: str) -> str:
     top = max(
         np.nanmax(grid) if np.isfinite(grid).any() else 0.0 for grid in grids.values()
     )
-    figure, axes = plt.subplots(
-        1, len(grids), figsize=(5.2 * len(grids), 3.4), squeeze=False
-    )
+    figure = Figure(figsize=(5.2 * len(grids), 3.4))
+    axes = figure.subplots(1, len(grids), squeeze=False)
     for axis, (title, grid) in zip(axes[0], grids.items(), strict=True):
         image = axis.imshow(
             grid, cmap="viridis", vmin=0, vmax=top or 1.0, aspect="auto"

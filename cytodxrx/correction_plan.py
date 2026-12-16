@@ -21,7 +21,7 @@ from pathlib import Path
 
 import yaml
 
-from cytodxrx.config_checks import check_keys
+from cytodxrx.config_checks import check_keys, load_yaml
 from cytodxrx.correction_registry import CORRECTION_ORDER
 from cytodxrx.position_effect_identifiability import Identifiability
 
@@ -334,6 +334,9 @@ def read_correction_plan(path: str | Path) -> CorrectionPlan:
     Raises
     ------
     CorrectionPlanError
-        If the plan breaks a rule; see `check_correction_plan`.
+        If the plan repeats a key or breaks a rule; see `check_correction_plan`.
     """
-    return correction_plan_from_dict(yaml.safe_load(Path(path).read_text()))
+    path = Path(path)
+    return correction_plan_from_dict(
+        load_yaml(path.read_text(), f"correction plan {path.name}", CorrectionPlanError)
+    )

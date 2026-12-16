@@ -1,6 +1,55 @@
-"""Strict checks of the mappings read from the YAML files (experiment and plan)."""
+"""Strict reading of the YAML files (experiment and plan) and checks of their keys."""
 
 from collections.abc import Set
+
+import yaml
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """A safe YAML loader that refuses a key given twice in one mapping."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
+        """Build a mapping, refusing duplicate keys at any depth."""
+        seen = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in seen:
+                msg = f"the key {key!r} is given twice{key_node.start_mark}"
+                raise yaml.constructor.ConstructorError(None, None, msg)
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def load_yaml(text: str, what: str, error: type[ValueError]) -> object:
+    """Parse YAML strictly: a key given twice in a mapping is an error.
+
+    A safe loader keeps only the last of two equal keys, so a second
+    ``status: approved`` would silently override ``status: rejected``.
+
+    Parameters
+    ----------
+    text : str
+        The YAML text.
+    what : str
+        What the text is, for messages.
+    error : type
+        The error to raise, such as ``CorrectionPlanError``.
+
+    Returns
+    -------
+    object
+        The parsed value.
+
+    Raises
+    ------
+    ValueError
+        As ``error``, if the text is not valid YAML or repeats a key.
+    """
+    try:
+        return yaml.load(text, Loader=_UniqueKeyLoader)
+    except yaml.YAMLError as problem:
+        msg = f"{what} could not be read: {problem}"
+        raise error(msg) from problem
 
 
 def check_keys(
@@ -38,6 +87,10 @@ def check_keys(
     """
     if not isinstance(table, dict):
         msg = f"{what} must be a mapping, got {table!r}"
+        raise error(msg)
+    not_text = [key for key in table if not isinstance(key, str)]
+    if not_text:
+        msg = f"{what} has keys that are not text: {not_text}"
         raise error(msg)
     missing = sorted(set(required) - set(table))
     unknown = sorted(set(table) - set(required) - set(optional))

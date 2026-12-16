@@ -27,9 +27,7 @@ Unknown keys are an error, so that a typo cannot silently change a run.
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
-
-from cytodxrx.config_checks import check_keys
+from cytodxrx.config_checks import check_keys, load_yaml
 from cytodxrx.design import BarcodeColumns, PlatemapColumns
 from cytodxrx.plate import PlateFormat, plate_format
 
@@ -160,12 +158,14 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
     Raises
     ------
     ExperimentFileError
-        If a key is missing or unknown, the version is not supported, or a value
-        has the wrong type.
+        If a key is missing, unknown or repeated, the version is not supported,
+        or a value has the wrong type.
     """
     path = Path(path).resolve()
     contents = check_keys(
-        yaml.safe_load(path.read_text()),
+        load_yaml(
+            path.read_text(), f"experiment file {path.name}", ExperimentFileError
+        ),
         _REQUIRED,
         _OPTIONAL,
         f"experiment file {path.name}",

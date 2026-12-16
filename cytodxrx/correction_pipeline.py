@@ -334,5 +334,7 @@ def run_corrections(  # noqa: PLR0913 - three keyword-only options
         results=results,
         plate_scale=scaled_units.scale,
         scaled_features=scaled_units.mask(len(features)),
-        corrected_values=current,
+        # a value that was not finite is returned as it was, not as the 0 used
+        # while fitting
+        corrected_values=np.where(np.isfinite(values), current, values),
     )

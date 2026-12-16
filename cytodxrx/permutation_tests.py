@@ -29,8 +29,11 @@ def permutation_evidence(
     Returns
     -------
     Evidence
-        The statistic, the null mean and the permutation p-value.
+        The statistic, the null mean and the permutation p-value; untested when
+        the observed statistic or a permuted one is not finite.
     """
+    if not np.isfinite(observed) or not np.isfinite(null).all():
+        return Evidence.untested(f"{description}: the statistic is not finite")
     at_least = int((null >= observed - 1e-12 * max(1.0, abs(observed))).sum())
     return Evidence(
         statistic=float(observed),
