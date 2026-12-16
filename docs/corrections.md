@@ -11,7 +11,12 @@ CytoDxRx corrects four technical artifacts, always in this order:
 
 A correction is proposed only when its test finds the artifact and the design can separate it from biology ([identifiability](artifacts.md)).
 The control-to-interior offset, for example, can be separated only when controls also sit in the compound columns; when the controls sit only in their own columns, mapping them onto the compounds could remove the difference between compound and vehicle, so it is not proposed (pccma's mapping onto the compounds is an option, `reference: compounds`, that rests on the assumption that most compounds do nothing).
-Every correction compares only wells of one kind of cells, from the `biology_columns` of the experiment file, so a difference between kinds of cells, which is biology, is never corrected.
+Two safeguards keep biology out, and they are separate:
+
+- **The design gate** (inspect): a correction is proposed only when the design can separate it from biology.
+- **Fitting within kinds**: each correction compares only wells of the same kind of cells (from the `biology_columns` of the experiment file) and, for controls, of the same control. The control-column offset matches within control and kind; the control-to-interior offset matches the same control on the same kind; the cell-count slope and its technical count map are fitted within plate, kind and control; the tilt's compound profiles are centered within layout (or plate) and kind before its map is fitted and tested.
+
+The one exception is the pccma option of the control-to-interior offset, `reference: compounds`, which maps the outer columns onto all compound wells of a layout, whatever their kind; it assumes that most compounds do nothing and that the kinds of cells do not differ, and discover never uses it.
 The two control-column offsets are fitted plate by plate (or layout by layout), so they are graded on each platemap alone.
 
 Every correction is a constant per well and feature that is added to the profiles, in their original units.

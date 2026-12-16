@@ -8,7 +8,7 @@ Examples that need a whole design are proven in the tests named at the end of ea
 
 - $x_{w,f}$: the value of feature $f$ in well $w$, in the original units of the profiles.
 - $p(w)$, $r(w)$, $c(w)$, $L(w)$: the plate, row, column and plate layout of well $w$.
-- $k(w)$: the kind of cells in well $w$, from the biology columns of the experiment file (one kind when there are none). Corrections compare only wells of one kind, so a difference between kinds, which is biology, is never corrected.
+- $k(w)$: the kind of cells in well $w$, from the biology columns of the experiment file (one kind when there are none). Each correction below compares only wells of one kind (and, for controls, of one control), as its section says, so a difference between kinds is not fitted as an artifact. The exception is the pccma option `reference: compounds` of the control-to-interior offset, which pools the compound wells of all kinds; discover never uses it.
 - Every correction is a **shift** $\delta_{w,f}$ that is **added**: $x'_{w,f} = x_{w,f} + \delta_{w,f}$.
   It is one number per well and feature, so the same shift applies to every cell of the well.
 
@@ -68,7 +68,7 @@ So 1/6 maps to $10 + (1/6 - 1/8)/(1/4) \times 10 = 11.667$, 1/2 to 25, and 5/6 t
 
 ```
 
-**Control-column offset.** On each plate and for each kind of cells, the controls of that kind in each column that holds only controls are matched onto the pooled controls of that kind in all those columns of the plate: $\delta_{w,f} = \text{matched} - x_{w,f}$. A kind found in one control column only is left as it is.
+**Control-column offset.** On each plate and for each control on each kind of cells, the wells of that control and kind in each column that holds only controls are matched onto the pooled wells of that control and kind in all those columns of the plate: $\delta_{w,f} = \text{matched} - x_{w,f}$. A control and kind found in one control column only are left as they are.
 Matching within a kind keeps biology: with healthy DMSO at 10 and failing DMSO at 20, a column of three healthy and one failing well and a column of one healthy and three failing wells would both be pulled to 10, 10, 20, 20 if pooled, halving the difference between the kinds; within each kind, nothing moves.
 For example, column 2 holding 0 and 1 and column 11 holding 10 and 11 pool to 0, 1, 10, 11; two wells per column sit at percentiles 1/4 and 3/4, which map to 0.5 and 10.5, so column 2 moves by 0.5 and 9.5 and column 11 by −9.5 and −0.5.
 
@@ -80,7 +80,7 @@ Proven in `tests/test_corrections.py`: `test_control_columns_are_mapped_onto_the
 
 ## 3. Cell count
 
-The slope of each feature on the log cell count is fitted on the control wells, after centering both within plate, column and kind of cells (so only count differences between wells that hold the same substance on the same cells count; two donors in one column are kept apart):
+The slope of each feature on the log cell count is fitted on the control wells, after centering both within plate, column, control and kind of cells (so only count differences between wells that hold the same control on the same cells count; two donors, or DMSO and a positive control, in one column are kept apart):
 
 $$
 \beta_f = \frac{\sum_{w \in C} \tilde z_w\, \tilde y_{w,f}}{\sum_{w \in C} \tilde z_w^2}, \qquad
@@ -94,11 +94,11 @@ The shift of a well is $\delta_{w,f} = -\beta_f\, g_w$, where the covariate $g_w
 | `cell_count_adjustment` | $g_w$                                                                                                                                                                 |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `none` (default)        | nothing is fitted or applied                                                                                                                                          |
-| `observed`              | compound wells: $\log n_w$ minus the mean over the plate's compound wells; control wells: $\tilde z_w$; both clipped to the 5th and 95th percentiles of their plate |
+| `observed`              | compound wells: $\log n_w$ minus the mean over the compound wells of the same plate and kind, clipped to that group's 5th and 95th percentiles; control wells: $\tilde z_w$, clipped to the 5th and 95th percentiles of their plate |
 | `technical`             | the row-plus-column map of the plate-centered log counts (section 4b) at the well's position, whatever its own count                                                  |
 
 **Example.** Three controls in one column with log counts 1, 2, 3 and values $-2, 0, 2$: $\tilde z = (-1, 0, 1)$, $\tilde y = (-2, 0, 2)$, so $\beta = (2 + 0 + 2)/(1 + 0 + 1) = 2$.
-Three compound wells with log counts 1, 2, 3 are centered to $-1, 0, 1$ and clipped to the plate's 5th and 95th percentiles, $-0.9$ and $0.9$ (linear interpolation: $-1 + 0.05 \times 2$), so in `observed` mode their shifts are $-2 \times (-0.9, 0, 0.9) = (1.8, 0, -1.8)$.
+Three compound wells of one kind with log counts 1, 2, 3 are centered to $-1, 0, 1$ and clipped to the 5th and 95th percentiles of that plate and kind, $-0.9$ and $0.9$ (linear interpolation: $-1 + 0.05 \times 2$), so in `observed` mode their shifts are $-2 \times (-0.9, 0, 0.9) = (1.8, 0, -1.8)$.
 
 ```python
 >>> from cytodxrx.group_statistics import center_within_groups, clip_to_group_quantiles
