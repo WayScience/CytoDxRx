@@ -185,13 +185,18 @@ def test_screen_tilt_is_removed_and_replicates_still_agree(tmp_path: Path) -> No
 
 
 @pytest.mark.skipif(not LARGE_DATA, reason="set CYTODXRX_LARGE_DATA=1 to download")
-def test_one_shared_layout_gives_no_tilt_to_test(tmp_path: Path) -> None:
+def test_cpjump1_plates_get_no_correction(tmp_path: Path) -> None:
     # BR00117008 and BR00117009 share one compound platemap, so every compound
     # sits at one position on both plates: a tilt cannot be told apart from the
-    # compounds. CytoDxRx declines to test and to correct it.
+    # compounds. Their DMSO wells are scattered among the compounds, with no
+    # column that holds only controls, so neither control-column offset has
+    # columns to line up. CytoDxRx grades all three not identifiable, tests none
+    # of them, and proposes nothing.
     experiment = read_experiment_file(cpjump1_experiment())
     result = discover_corrections(experiment, tmp_path / "out")
-    tilt = next(e for e in result.plan.entries if e.technical_artifact == "tilt")
-    assert tilt.identifiability == "not_identifiable"
-    assert tilt.status == "rejected"
-    assert not result.run.result("tilt").evidence.tested
+    entries = {e.technical_artifact: e for e in result.plan.entries}
+    for artifact in ("control_column_offset", "control_interior_offset", "tilt"):
+        assert entries[artifact].identifiability == "not_identifiable", artifact
+        assert entries[artifact].status == "rejected", artifact
+        assert not result.run.result(artifact).evidence.tested, artifact
+    assert all(entry.status == "rejected" for entry in result.plan.entries)
