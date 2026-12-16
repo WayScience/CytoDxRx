@@ -198,6 +198,26 @@ def test_apply_to_parquet_refuses_to_overwrite_its_input(
     assert cells_path.read_bytes() == before
 
 
+def test_apply_to_parquet_never_writes_over_an_input_named_like_its_staging(
+    discovered: Path, tmp_path: Path
+) -> None:
+    # The staging file is created exclusively, so an input that happens to be
+    # named "<output>.partial" is read, not overwritten or deleted.
+    cells_path = tmp_path / "corrected.parquet.partial"
+    pd.read_parquet(discovered / "profiles.parquet").to_parquet(cells_path)
+    before = cells_path.read_bytes()
+    apply_correction_plan_to_parquet(
+        discovered / "out" / "correction_plan.yaml",
+        cells_path,
+        tmp_path / "corrected.parquet",
+    )
+    assert cells_path.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "corrected.parquet",
+        "corrected.parquet.partial",
+    ]
+
+
 def test_apply_to_parquet_keeps_fractional_shifts_of_integer_features(
     discovered: Path, tmp_path: Path
 ) -> None:

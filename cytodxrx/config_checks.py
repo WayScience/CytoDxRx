@@ -9,11 +9,23 @@ class _UniqueKeyLoader(yaml.SafeLoader):
     """A safe YAML loader that refuses a key given twice in one mapping."""
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
-        """Build a mapping, refusing duplicate keys at any depth."""
+        """Build a mapping, refusing duplicate keys at any depth.
+
+        Only the keys written in the mapping are compared: a merge key (``<<``)
+        brings in keys that an explicit key may override, as YAML allows. A key
+        that cannot be a mapping key (such as a list) is refused too.
+        """
         seen = set()
         for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
             key = self.construct_object(key_node, deep=deep)
-            if key in seen:
+            try:
+                repeated = key in seen
+            except TypeError:
+                msg = f"the key {key!r} cannot be a mapping key{key_node.start_mark}"
+                raise yaml.constructor.ConstructorError(None, None, msg) from None
+            if repeated:
                 msg = f"the key {key!r} is given twice{key_node.start_mark}"
                 raise yaml.constructor.ConstructorError(None, None, msg)
             seen.add(key)

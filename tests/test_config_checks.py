@@ -22,8 +22,9 @@ class FileError(ValueError):
             "'status' is given twice",
         ),
         ("a: [1\n", "could not be read"),
+        ("? [a, b]\n: 1\n", "cannot be a mapping key"),
     ],
-    ids=["top level", "nested", "in a list", "not YAML"],
+    ids=["top level", "nested", "in a list", "not YAML", "unhashable key"],
 )
 def test_a_repeated_key_or_bad_yaml_is_the_callers_error(
     text: str, message: str
@@ -37,6 +38,12 @@ def test_unique_keys_load_as_usual() -> None:
         "a": 1,
         "b": [1, 2],
     }
+
+
+def test_merge_keys_load_and_explicit_keys_override_them() -> None:
+    text = "base: &base {plate: Plate, map: Old}\ncolumns: {<<: *base, map: Map}\n"
+    loaded = load_yaml(text, "the file", FileError)
+    assert loaded["columns"] == {"plate": "Plate", "map": "Map"}
 
 
 def test_keys_that_are_not_text_are_the_callers_error() -> None:

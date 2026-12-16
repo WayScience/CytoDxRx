@@ -311,6 +311,11 @@ def _grade_all(wells: _Wells, plate_format: PlateFormat) -> dict[str, Identifiab
     outer_or_interior = [
         "outer" if outer else "interior" for outer in in_control_only_column
     ]
+    platemaps_with_outer_wells = {
+        platemap
+        for platemap, outer in zip(wells.platemap, in_control_only_column, strict=True)
+        if outer
+    }
     last_row, last_column = plate_format.n_rows - 1, plate_format.n_columns - 1
     positions = list(zip(wells.row, wells.column, strict=True))
 
@@ -346,8 +351,13 @@ def _grade_all(wells: _Wells, plate_format: PlateFormat) -> dict[str, Identifiab
         "control_column_offset": grade_each_platemap(
             wells.column, in_control_only_column
         ),
+        # a platemap without outer wells has nothing to correct, so it does not
+        # take part in the grade
         "control_interior_offset": (
-            grade_each_platemap(outer_or_interior)
+            grade_each_platemap(
+                outer_or_interior,
+                [platemap in platemaps_with_outer_wells for platemap in wells.platemap],
+            )
             if control_only_columns and compound_columns
             else Identifiability.NOT_IDENTIFIABLE
         ),

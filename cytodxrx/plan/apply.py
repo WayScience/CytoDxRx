@@ -10,6 +10,8 @@ tables that were applied.
 """
 
 import json
+import os
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -121,8 +123,10 @@ def apply_correction_plan_to_parquet(
     output_path : str or pathlib.Path
         The corrected parquet file to write, with the same columns. It must not
         be the input file. Integer feature columns that are corrected become
-        float64, so that a fractional shift is kept. The file is written next to
-        its final path and moved there only when every batch is written.
+        float64, so that a fractional shift is kept. The file is written to a
+        temporary file of its own next to its final path (created exclusively, so
+        it can be neither the input nor another run's), and moved there only when
+        every batch is written.
     batch_size : int, optional
         The number of rows read at a time.
 
@@ -151,7 +155,11 @@ def apply_correction_plan_to_parquet(
     source = pq.ParquetFile(input_path)
     schema = _corrected_schema(source.schema_arrow, combined)
     written = 0
-    partial = output_path.with_name(output_path.name + ".partial")
+    handle, name = tempfile.mkstemp(
+        dir=output_path.parent, prefix=output_path.name + ".", suffix=".partial"
+    )
+    os.close(handle)
+    partial = Path(name)
     try:
         with pq.ParquetWriter(partial, schema) as writer:
             for batch in source.iter_batches(batch_size=batch_size):

@@ -32,10 +32,12 @@ LARGE_DATA = os.environ.get("CYTODXRX_LARGE_DATA") == "1"
 DATA_DIR = Path(
     os.environ.get("CYTODXRX_DATA_DIR", Path.home() / ".cache" / "cytodxrx")
 )
-CARDIAC_DIR = Path(os.environ.get("CYTODXRX_CARDIAC_DIR", "/nonexistent"))
+# resolved now: the experiment files written below sit in a temporary folder, and
+# a relative path in them would be read against that folder
+CARDIAC_DIR = Path(os.environ.get("CYTODXRX_CARDIAC_DIR", "/nonexistent")).resolve()
 VALIDATION_PROFILES = Path(
     os.environ.get("CYTODXRX_CARDIAC_VALIDATION_PROFILES", "/nonexistent")
-)
+).resolve()
 SCREEN_WELL_MEDIANS = (
     CARDIAC_DIR
     / "4.image_based_profiling"

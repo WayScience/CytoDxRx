@@ -403,3 +403,31 @@ def test_control_columns_shared_on_every_platemap_are_by_design() -> None:
     shared = {1: "healthy", 6: "healthy"}
     experiment, kinds = _two_platemaps_with_cell_types(shared, shared)
     assert _grades_with_kinds(experiment, kinds)["control_column_offset"] == BY_DESIGN
+
+
+def test_a_platemap_without_outer_wells_does_not_block_the_interior_offset() -> None:
+    # Platemap m0 has DMSO in its outer columns 1 and 6 and among its compounds;
+    # platemap m1 leaves columns 1 and 6 empty, so it has nothing to correct and
+    # takes no part in the grade: m0's shared DMSO makes it by design.
+    platemaps = {}
+    for name, outer in (("m0", True), ("m1", False)):
+        rows = []
+        for row in "ABCD":
+            for column in range(1, 7):
+                if column in (1, 6) and not outer:
+                    continue
+                is_dmso = column in (1, 6) or (column == 3 and row in "AC")
+                rows.append(
+                    {
+                        "well": f"{row}{column:02d}",
+                        "treatment": "DMSO" if is_dmso else f"K{name}{row}{column}",
+                    }
+                )
+        platemaps[name] = pd.DataFrame(rows)
+    experiment = build_experiment(
+        platemaps,
+        {"P0": "m0", "P1": "m1"},
+        PLATE,
+        PlatemapColumns("well", "treatment", control_values=("DMSO",)),
+    )
+    assert _grades_with_kinds(experiment, {})["control_interior_offset"] == BY_DESIGN
