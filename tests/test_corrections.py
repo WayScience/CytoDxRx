@@ -1,5 +1,7 @@
 """Tests of the corrections on small cases worked out by hand."""
 
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -265,3 +267,109 @@ def test_the_cell_count_slope_is_fitted_within_each_kind_of_cells() -> None:
     values = np.array([[1.0], [1.0], [3.0], [3.0]])
     fitted = CellCountAdjustment(mode="observed").fit(values, context)
     assert fitted.parameters["slopes"]["slope"].tolist() == pytest.approx([0.0])
+
+
+def test_two_controls_in_the_control_columns_are_never_pooled() -> None:
+    # DMSO at 10 and a positive control at 20, with no technical offset: column 2
+    # holds three DMSO wells and one positive control, column 11 one DMSO and three
+    # positive controls. Pooled, both columns would map to 10, 10, 20, 20 and
+    # halve the difference between the controls; matched within each control,
+    # nothing moves.
+    control = ["DMSO"] * 3 + ["POS"] + ["DMSO"] + ["POS"] * 3
+    context = dataclasses.replace(
+        _context(["P"] * 8, ["control"] * 8, [2] * 4 + [11] * 4),
+        compound=np.array(control, dtype=object),
+    )
+    values = np.array([[10.0 if c == "DMSO" else 20.0] for c in control])
+    shift = ControlColumnAlignment().fit(values, context).shift[:, 0]
+    assert shift == pytest.approx(np.zeros(8))
+
+
+def test_the_cell_count_slope_is_fitted_within_each_control() -> None:
+    # DMSO and a positive control share a column; each has counts that vary but
+    # features that do not. The controls differ in both count and feature, which
+    # would make a slope if pooled; within each control there is none.
+    e = np.e
+    context = dataclasses.replace(
+        _context(
+            ["P"] * 8,
+            ["control"] * 8,
+            [2] * 8,
+            cell_count=[e**4, e**4.1, e**4.2, e**4.3, e**5, e**5.1, e**5.2, e**5.3],
+        ),
+        compound=np.array(["DMSO"] * 4 + ["POS"] * 4, dtype=object),
+    )
+    values = np.array([[10.0]] * 4 + [[20.0]] * 4)
+    fitted = CellCountAdjustment(mode="observed").fit(values, context)
+    assert fitted.parameters["slopes"]["slope"].tolist() == pytest.approx([0.0])
+
+
+def test_names_with_the_separator_do_not_merge_groups() -> None:
+    # Joined as text, plate "P|cell_type=x" of kind "cell_type=y" and plate "P" of
+    # kind "cell_type=x|cell_type=y" would read the same.
+    context = _context(
+        ["P|cell_type=x", "P"],
+        ["control", "control"],
+        [2, 2],
+        kind=["cell_type=y", "cell_type=x|cell_type=y"],
+    )
+    labels = context.within_kind(context.plate)
+    assert labels[0] != labels[1]
+
+
+def _two_kinds_by_row() -> CorrectionContext:
+    """Two layouts, each on two plates; kind A compounds in rows A to D, kind B
+    compounds in rows E to H, moving between columns 3 to 6 across layouts, and
+    controls of both kinds in every row (A in column 2, B in column 11)."""
+    plate, role, column, row, layout, kind, compound = [], [], [], [], [], [], []
+    for layout_number in range(2):
+        for plate_number in range(2):
+            for r in range(8):
+                for c in range(3, 7):
+                    plate.append(f"P{layout_number}{plate_number}")
+                    role.append("compound")
+                    column.append(3 + (c - 3 + layout_number) % 4)
+                    row.append(r)
+                    layout.append(layout_number)
+                    kind.append("A" if r < 4 else "B")
+                    compound.append(f"K{layout_number}{r}{c}")
+                for c, k in ((2, "A"), (11, "B")):
+                    plate.append(f"P{layout_number}{plate_number}")
+                    role.append("control")
+                    column.append(c)
+                    row.append(r)
+                    layout.append(layout_number)
+                    kind.append(k)
+                    compound.append("DMSO")
+    context = _context(plate, role, column, row=row, layout=layout, kind=kind)
+    return dataclasses.replace(context, compound=np.array(compound, dtype=object))
+
+
+def test_the_tilt_map_leaves_kinds_of_cells_alone() -> None:
+    # Kind A compounds read 4 and kind B compounds 6, with no position effect:
+    # their rows differ only because the kinds sit in different rows. Pooled, the
+    # map would take the difference for a tilt; centered within each kind, it
+    # finds nothing.
+    context = _two_kinds_by_row()
+    rng = np.random.default_rng(0)
+    level = np.where(context.kind == "A", 4.0, 6.0)
+    values = (level + rng.normal(scale=0.01, size=context.n_wells))[:, None]
+    fitted = TiltCorrection().fit(values, context)
+    assert np.abs(fitted.shift).max() < 0.1
+
+
+def test_the_technical_count_map_leaves_kinds_of_cells_alone() -> None:
+    # The same design: kind A compounds have log count 4, kind B 6, and the
+    # feature follows the count with slope 1 inside each control group. The count
+    # map is fitted within each kind, so the kinds' positions give it nothing
+    # and the compound wells are not moved.
+    context = _two_kinds_by_row()
+    wiggle = np.where(context.row % 2 == 0, 0.5, -0.5)
+    log_count = np.where(
+        context.is_control, 5.0 + wiggle, np.where(context.kind == "A", 4.0, 6.0)
+    )
+    context = dataclasses.replace(context, cell_count=np.exp(log_count))
+    values = log_count[:, None].copy()
+    fitted = CellCountAdjustment(mode="technical").fit(values, context)
+    assert fitted.parameters["slopes"]["slope"].tolist() == pytest.approx([1.0])
+    assert np.abs(fitted.shift[context.is_compound]).max() < 0.1

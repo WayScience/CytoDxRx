@@ -3,13 +3,14 @@
 **Control-column offset** (``control_column_offset``).
 On many plates the control wells of one control column differ from those of
 another by a plate-specific offset, although they hold the same substance.
-Within each plate, kind of cells and feature, the control wells of each control
-column are mapped, keeping their ranks, onto the pooled distribution of the
-plate's control wells of that kind in all control columns.
+Within each plate, control, kind of cells and feature, the control wells of each
+control column are mapped, keeping their ranks, onto the pooled distribution of
+the plate's wells of that control and kind in all control columns.
 Only columns that hold controls and no compounds take part. Matching within one
 kind of cells keeps the difference between kinds, which is biology: pooling a
 column of mostly healthy cells with one of mostly failing cells would pull both
-toward the mixture.
+toward the mixture. Two controls (such as DMSO and a positive control) are kept
+apart the same way.
 
 **Control-to-interior offset** (``control_interior_offset``).
 The columns outside the compound columns (usually the control columns at the
@@ -79,14 +80,15 @@ class ControlColumnAlignment(Correction):
         scale = values[wells].std(axis=0)
         usable = scale > 0
         standardized = values[np.ix_(wells, usable)] / scale[usable]
-        # blocks of one plate and one kind of cells: shuffling columns within them
-        # keeps a difference between kinds from looking like a column difference
+        # blocks of one plate, control and kind of cells: shuffling columns within
+        # them keeps a difference between controls or kinds from looking like a
+        # column difference
         return between_group_share_test(
             standardized,
             context.column[wells],
-            context.within_kind(context.plate)[wells],
-            "share of the within-plate variance of the control wells of one kind "
-            "of cells that lies between control columns",
+            context.within_kind(context.plate, context.compound)[wells],
+            "share of the within-plate variance of the control wells of one control "
+            "and kind of cells that lies between control columns",
         )
 
     def fit(self, values: np.ndarray, context: CorrectionContext) -> FittedCorrection:
@@ -107,8 +109,8 @@ class ControlColumnAlignment(Correction):
         Raises
         ------
         ValueError
-            With fewer than two control columns, or a plate on which no kind of
-            cells has control wells in two control columns.
+            With fewer than two control columns, or a plate on which no control
+            on one kind of cells sits in two control columns.
         """
         columns = context.control_only_columns
         if len(columns) < MIN_WELLS_PER_GROUP:
@@ -120,8 +122,11 @@ class ControlColumnAlignment(Correction):
         for plate in dict.fromkeys(context.plate[wells]):
             on_plate = wells & (context.plate == plate)
             matched_any = False
-            for kind in dict.fromkeys(context.kind[on_plate]):
-                of_kind = on_plate & (context.kind == kind)
+            # the same control on the same kind of cells: two controls (such as
+            # DMSO and a positive control) or two kinds are never pooled
+            biology = context.within_kind(context.compound)
+            for label in dict.fromkeys(biology[on_plate]):
+                of_kind = on_plate & (biology == label)
                 groups = [
                     group
                     for group in (
@@ -130,8 +135,8 @@ class ControlColumnAlignment(Correction):
                     if len(group)
                 ]
                 if len(groups) < MIN_WELLS_PER_GROUP:
-                    # this kind sits in one control column only: nothing to
-                    # compare it with, so it is left as it is
+                    # this control and kind sit in one control column only:
+                    # nothing to compare them with, so they are left as they are
                     unmatched[str(plate)] = unmatched.get(str(plate), 0) + int(
                         of_kind.sum()
                     )
@@ -144,13 +149,13 @@ class ControlColumnAlignment(Correction):
                     )
             if not matched_any:
                 msg = (
-                    f"plate {plate}: no kind of cells has control wells in two "
+                    f"plate {plate}: no control on one kind of cells sits in two "
                     "control columns"
                 )
                 raise ValueError(msg)
         notes = [
-            f"plate {plate}: {count} control wells of a kind of cells found in one "
-            "control column only were left as they are"
+            f"plate {plate}: {count} control wells whose control and kind of cells "
+            "sit in one control column only were left as they are"
             for plate, count in unmatched.items()
         ]
         return FittedCorrection(

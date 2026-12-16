@@ -138,3 +138,25 @@ def test_one_loud_feature_cannot_hide_a_tilt() -> None:
     # other 20 share is found.
     evidence = held_out_map_test(_tilt_and_one_loud_feature(), N_ROWS, N_COLUMNS)
     assert found(evidence)
+
+
+def test_left_out_compounds_do_not_shift_the_training_means() -> None:
+    # Two layouts, one profile per row. Rows A to D hold compounds both layouts
+    # share, at 10; rows E to H hold each layout's own compounds, at 0; there is
+    # no position effect. Centered before the shared compounds were left out, the
+    # kept training profiles sat at -5 and the map "predicted" the held-out rows
+    # (a statistic of 0.71). Centered after, they carry nothing.
+    rows = np.r_[np.arange(N_ROWS), np.arange(N_ROWS)]
+    shared = rows < 4
+    names = np.array(
+        [f"S{r}" if r < 4 else f"{layout}{r}" for layout in "ab" for r in range(N_ROWS)]
+    )
+    profiles = CompoundProfiles(
+        np.where(shared, 10.0, 0.0)[:, None] * np.ones((1, 3)),
+        rows,
+        np.full(2 * N_ROWS, 3),
+        np.repeat([0, 1], N_ROWS),
+        names,
+    )
+    evidence = held_out_map_test(profiles, N_ROWS, N_COLUMNS)
+    assert not evidence.tested or abs(evidence.statistic) < 1e-9

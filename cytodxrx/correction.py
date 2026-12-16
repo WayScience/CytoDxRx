@@ -100,15 +100,17 @@ class CorrectionContext:
         Returns
         -------
         numpy.ndarray
-            One text label per well, the same for wells that share every label
-            and their kind of cells; used to compare or shuffle wells only
-            within one kind.
+            One integer label per well, the same exactly for wells that share
+            every label and their kind of cells; used to compare or shuffle wells
+            only within one kind. The labels number the distinct tuples of parts,
+            so no plate or compound name can make two groups share a label.
         """
-        parts = [np.asarray(label).astype(str) for label in (*labels, self.kind)]
-        joined = parts[0].astype(object)
-        for part in parts[1:]:
-            joined = joined + "|" + part.astype(object)
-        return joined
+        parts = {
+            f"part_{index}": pd.Series(np.asarray(label), dtype=object).map(str)
+            for index, label in enumerate((*labels, self.kind))
+        }
+        groups = pd.DataFrame(parts).groupby(list(parts), sort=False, dropna=False)
+        return groups.ngroup().to_numpy()
 
     @property
     def is_compound(self) -> np.ndarray:

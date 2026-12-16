@@ -8,8 +8,8 @@ One slope per feature is fitted on that variation, in plate-scaled units:
 ``slope = sum(z * y) / sum(z ** 2)``
 
 where ``z`` is the log cell count and ``y`` the feature of a control well, both
-centered within plate, column and kind of cells (wells of one kind, such as
-one donor, from the biology columns of the experiment file).
+centered within plate, column, control and kind of cells (wells of one kind,
+such as one donor, from the biology columns of the experiment file).
 
 **Which count is adjusted is a choice with flaws, so the default adjusts nothing.**
 A compound well's count is partly technical (plating, position) and partly the
@@ -91,13 +91,14 @@ def log_cell_count(context: CorrectionContext) -> np.ndarray:
 
 
 def _control_groups(context: CorrectionContext, wells: np.ndarray) -> np.ndarray:
-    """Label the given control wells by plate, column and kind of cells.
+    """Label the given control wells by plate, column, control and kind of cells.
 
     Wells of one label hold the same control on the same cells, so their count
     differences are technical. Two kinds of cells in one column (such as two
-    donors) are kept apart: their difference in count and features is biology.
+    donors), or two controls (such as DMSO and a positive control), are kept
+    apart: their difference in count and features is biology.
     """
-    return context.within_kind(context.plate, context.column)[wells]
+    return context.within_kind(context.plate, context.column, context.compound)[wells]
 
 
 def _control_covariate(
@@ -105,7 +106,7 @@ def _control_covariate(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return the counted control wells and their centered log count.
 
-    The log count is centered within plate, column and kind of cells, and not
+    The log count is centered within plate, column, control and kind of cells, and not
     clipped, so that only count differences between control wells that hold the
     same substance on the same cells inform the slope.
     """
@@ -125,9 +126,10 @@ def _observed_covariate(
 ) -> np.ndarray:
     """Return each well's own log count, centered and clipped as pccma did.
 
-    Compound wells are centered on their plate's compound wells, control wells
-    within plate, column and kind of cells; both are clipped to the plate's 5th to 95th
-    percentiles. Wells without a count get 0.
+    Compound wells are centered on the compound wells of their plate and kind
+    of cells, and clipped to that group's 5th to 95th percentiles. Control wells
+    are centered within plate, column, control and kind of cells, and clipped to
+    their plate's 5th to 95th percentiles. Wells without a count get 0.
     """
     covariate = np.zeros(context.n_wells)
     counted_compounds = np.where(context.is_compound & np.isfinite(log_count))[0]
@@ -148,15 +150,23 @@ def _position_predicted_log_count(
 ) -> tuple[np.ndarray, pd.DataFrame]:
     """Return the log count each well's position predicts, and the map's size.
 
-    The log counts of all counted wells are centered on their plate, and a
-    row-plus-column map is fitted on them by median backfitting (as the tilt
-    map). Every well in use gets the map at its position, whatever its own count.
+    The log counts of all counted wells are centered within plate and kind of
+    cells, and the control wells also within their control, so that a kind or a
+    control that grows differently and sits at its own positions (biology) does
+    not enter the map. A row-plus-column map is then fitted on them by median
+    backfitting (as the tilt map). Every well in use gets the map at its
+    position, whatever its own count.
     """
     counted = np.where(
         (context.is_compound | context.is_control) & np.isfinite(log_count)
     )[0]
-    plates = context.plate[counted]
-    plate_centered = center_within_groups(log_count[counted], plates)
+    # the compound wells of a plate and kind form one group (compounds move
+    # between layouts); each control forms its own
+    substance = np.where(
+        context.is_control, context.compound.astype(str), "compound wells"
+    )
+    groups = context.within_kind(context.plate, substance)[counted]
+    plate_centered = center_within_groups(log_count[counted], groups)
     count_map = backfit_median_map(
         plate_centered[:, None],
         context.row[counted],
@@ -207,7 +217,7 @@ class CellCountAdjustment(Correction):
 
         The statistic is the squared correlation between the centered log count
         and each centered feature of the control wells, averaged over features;
-        counts are shuffled within plate, column and kind of cells.
+        counts are shuffled within plate, column, control and kind of cells.
 
         Parameters
         ----------
@@ -250,8 +260,8 @@ class CellCountAdjustment(Correction):
         rng = np.random.default_rng(RANDOM_SEED)
         null = np.empty(N_PERMUTATIONS)
         for draw in range(N_PERMUTATIONS):
-            # shuffling within plate, column and kind of cells keeps each group's
-            # centered counts
+            # shuffling within plate, column, control and kind of cells keeps
+            # each group's centered counts
             shuffled = centered_log_count.copy()
             for members in plate_column_groups:
                 shuffled[members] = centered_log_count[rng.permutation(members)]
@@ -260,7 +270,7 @@ class CellCountAdjustment(Correction):
             mean_squared_correlation(centered_log_count),
             null,
             "squared correlation between the log cell count and the features of "
-            "control wells, within plate, column and kind of cells",
+            "control wells, within plate, column, control and kind of cells",
         )
 
     def fit(self, values: np.ndarray, context: CorrectionContext) -> FittedCorrection:

@@ -42,10 +42,14 @@ with layouts held out instead of plates, so that replicate plates of a layout
 cannot leak their compounds into the prediction.
 """
 
+from dataclasses import dataclass
+
 import numpy as np
+import pandas as pd
 
 from cytodxrx.correction import Evidence
 from cytodxrx.decision_rules import N_PERMUTATIONS, RANDOM_SEED
+from cytodxrx.group_statistics import center_within_groups
 from cytodxrx.permutation_tests import permutation_evidence
 from cytodxrx.position_map import CompoundProfiles
 
@@ -80,28 +84,45 @@ def _row_plus_column_means(
     return row_mean, column_mean
 
 
+@dataclass(frozen=True)
+class _Fold:
+    """A held-out layout and the training profiles allowed to predict it.
+
+    ``held_out`` and ``training`` index the profiles; ``observed`` and
+    ``training_values`` are their values, each centered within its own layout and
+    kind of cells after the exclusions, so nothing left out of the fold reaches
+    its means.
+    """
+
+    held_out: np.ndarray
+    training: np.ndarray
+    observed: np.ndarray
+    training_values: np.ndarray
+
+
 def _statistic(
-    centered: np.ndarray,
     rows: np.ndarray,
     columns: np.ndarray,
-    folds: list[tuple[np.ndarray, np.ndarray]],
+    folds: list[_Fold],
     plate_size: tuple[int, int],
 ) -> float:
     """Return the pooled correlation of the held-out predictions and profiles.
 
-    Each fold is a held-out layout's profiles and the training profiles allowed
-    to predict them. Returns NaN when the predictions or profiles do not vary.
+    ``rows`` and ``columns`` give each profile's position (shuffled for the null).
+    Returns NaN when the predictions or profiles do not vary.
     """
     numerator = predicted_energy = observed_energy = 0.0
-    for held_out, training in folds:
+    for fold in folds:
         row_mean, column_mean = _row_plus_column_means(
-            centered[training], rows[training], columns[training], *plate_size
+            fold.training_values,
+            rows[fold.training],
+            columns[fold.training],
+            *plate_size,
         )
-        predicted = row_mean[rows[held_out]] + column_mean[columns[held_out]]
-        observed = centered[held_out]
-        numerator += float((predicted * observed).sum())
+        predicted = row_mean[rows[fold.held_out]] + column_mean[columns[fold.held_out]]
+        numerator += float((predicted * fold.observed).sum())
         predicted_energy += float((predicted**2).sum())
-        observed_energy += float((observed**2).sum())
+        observed_energy += float((fold.observed**2).sum())
     denominator = np.sqrt(predicted_energy * observed_energy)
     return numerator / denominator if denominator > 0 else float("nan")
 
@@ -136,16 +157,26 @@ def held_out_map_test(
     layouts = list(dict.fromkeys(profiles.layouts))
     if len(layouts) < MIN_LAYOUTS:
         return Evidence.untested("needs compound wells in two plate layouts")
-    # center each layout, so a layout's overall level is not a position effect
-    centered = profiles.values.copy()
-    members_of = {layout: np.where(profiles.layouts == layout)[0] for layout in layouts}
-    for members in members_of.values():
-        centered[members] -= centered[members].mean(axis=0)
-    # every feature counts equally: unit root mean square over the profiles; a
+    # one group per layout and kind of cells: a group's overall level is neither a
+    # position effect nor, between kinds, something to predict
+    kinds = (
+        profiles.kinds
+        if profiles.kinds is not None
+        else np.full(len(profiles.values), "", dtype=object)
+    )
+    group = (
+        pd.DataFrame({"layout": profiles.layouts, "kind": kinds})
+        .astype(str)
+        .groupby(["layout", "kind"], sort=False)
+        .ngroup()
+        .to_numpy()
+    )
+    # every feature counts equally: unit root mean square after centering; a
     # feature that does not vary is left out
+    centered = center_within_groups(profiles.values, group)
     spread = np.sqrt((centered**2).mean(axis=0))
     varies = spread > 0
-    centered = centered[:, varies] / spread[varies]
+    scaled = profiles.values[:, varies] / spread[varies]
     folds = []
     for layout in layouts:
         held_out = profiles.layouts == layout
@@ -154,24 +185,35 @@ def held_out_map_test(
             # a compound of the held-out layout would carry its own effect into
             # the prediction of its position
             training &= ~np.isin(profiles.compounds, profiles.compounds[held_out])
-        if training.any():
-            folds.append((held_out, training))
+        if not training.any():
+            continue
+        # center after the exclusions, so the left-out profiles do not shift the
+        # means of the profiles that stay
+        folds.append(
+            _Fold(
+                np.where(held_out)[0],
+                np.where(training)[0],
+                center_within_groups(scaled[held_out], group[held_out]),
+                center_within_groups(scaled[training], group[training]),
+            )
+        )
     if not folds:
         return Evidence.untested(
             "every compound of each layout is also in the other layouts"
         )
     plate_size = (n_rows, n_columns)
-    observed = _statistic(centered, profiles.rows, profiles.columns, folds, plate_size)
+    observed = _statistic(profiles.rows, profiles.columns, folds, plate_size)
+    members_of = {layout: np.where(profiles.layouts == layout)[0] for layout in layouts}
     rng = np.random.default_rng(seed)
     null = np.empty(n_permutations)
     for draw in range(n_permutations):
         # move every profile to another position of its own layout, in all
         # layouts at once, and rebuild every prediction
-        order = np.arange(len(centered))
+        order = np.arange(len(profiles.values))
         for members in members_of.values():
             order[members] = rng.permutation(members)
         null[draw] = _statistic(
-            centered, profiles.rows[order], profiles.columns[order], folds, plate_size
+            profiles.rows[order], profiles.columns[order], folds, plate_size
         )
     return permutation_evidence(
         observed,

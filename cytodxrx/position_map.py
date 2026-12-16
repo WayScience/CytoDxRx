@@ -271,6 +271,9 @@ class CompoundProfiles:
     compounds : numpy.ndarray, optional
         The compound of each profile, when known; the held-out test leaves out
         training profiles of the held-out layout's compounds.
+    kinds : numpy.ndarray, optional
+        The kind of cells of each profile, when known; profiles are compared only
+        within one kind.
     """
 
     values: np.ndarray
@@ -278,6 +281,7 @@ class CompoundProfiles:
     columns: np.ndarray
     layouts: np.ndarray
     compounds: np.ndarray | None = None
+    kinds: np.ndarray | None = None
 
 
 def compound_profiles(
@@ -298,10 +302,12 @@ def compound_profiles(
     wells : numpy.ndarray
         Indexes of the compound wells to use.
     replicate_grouping : str
-        ``compound_position``: center each plate, then average per compound, row
-        and column (in order of first appearance).
+        ``compound_position``: center each plate and kind of cells, then average
+        per compound, row and column (in order of first appearance).
         ``layout_well``: average per plate layout and well (sorted), then center
-        each plate layout.
+        each plate layout and kind of cells.
+        Centering within each kind of cells keeps a difference between kinds,
+        which is biology, out of the map, wherever the kinds sit.
     compound_pattern : str, optional
         A regular expression whose first group is the part of the compound
         identifier to group by, for example the BRD identifier without its batch
@@ -311,10 +317,13 @@ def compound_profiles(
     Returns
     -------
     CompoundProfiles
-        The profiles, their zero-based rows and columns, and their layouts.
+        The profiles, their zero-based rows and columns, their layouts, their
+        compounds and their kinds of cells.
     """
     if replicate_grouping == "compound_position":
-        plate_centered = center_within_groups(values[wells], context.plate[wells])
+        plate_centered = center_within_groups(
+            values[wells], context.within_kind(context.plate)[wells]
+        )
         compound = pd.Series(context.compound[wells], dtype=object)
         if compound_pattern is not None:
             compound = compound.str.extract(compound_pattern)[0]
@@ -348,14 +357,35 @@ def compound_profiles(
             keys["compound"].to_numpy()[
                 pd.Series(range(len(wells))).groupby(profile_number).first().to_numpy()
             ],
+            context.kind[first_well_of_profile],
         )
     if replicate_grouping == "layout_well":
         frame = pd.DataFrame(values[wells])
         frame["layout"] = context.plate_layout[wells]
         frame["well"] = context.well[wells]
         averaged = frame.groupby(["layout", "well"]).mean()
-        averaged = averaged - averaged.groupby(level="layout").transform("mean")
         layout_and_well = averaged.index.to_frame(index=False)
+        design_of = (
+            pd.DataFrame(
+                {
+                    "layout": context.plate_layout[wells],
+                    "well": context.well[wells],
+                    "compound": context.compound[wells],
+                    "kind": context.kind[wells],
+                }
+            )
+            .drop_duplicates(["layout", "well"])
+            .set_index(["layout", "well"])
+            .loc[pd.MultiIndex.from_frame(layout_and_well)]
+        )
+        # center each layout and kind of cells
+        layout_and_kind = [
+            layout_and_well["layout"].to_numpy(),
+            design_of["kind"].astype(str).to_numpy(),
+        ]
+        averaged = pd.DataFrame(
+            center_within_groups(averaged.to_numpy(dtype=float), layout_and_kind)
+        )
         position = (
             pd.DataFrame(
                 {
@@ -367,23 +397,13 @@ def compound_profiles(
             .drop_duplicates("well")
             .set_index("well")
         )
-        compound_of = (
-            pd.DataFrame(
-                {
-                    "layout": context.plate_layout[wells],
-                    "well": context.well[wells],
-                    "compound": context.compound[wells],
-                }
-            )
-            .drop_duplicates(["layout", "well"])
-            .set_index(["layout", "well"])["compound"]
-        )
         return CompoundProfiles(
             averaged.to_numpy(dtype=float),
             position.loc[layout_and_well["well"], "row"].to_numpy(),
             position.loc[layout_and_well["well"], "column"].to_numpy() - 1,
             layout_and_well["layout"].to_numpy(),
-            compound_of.loc[pd.MultiIndex.from_frame(layout_and_well)].to_numpy(),
+            design_of["compound"].to_numpy(),
+            design_of["kind"].to_numpy(),
         )
     msg = f"unknown replicate_grouping {replicate_grouping!r}"
     raise ValueError(msg)
