@@ -110,4 +110,6 @@ ini_options.markers = [
 
 [tool.mutmut]
 source_paths = [ "cytodxrx/" ]
+# the docs tests read pages under docs/, so the mutants folder needs them too
+also_copy = [ "docs/" ]
 pytest_add_cli_args_test_selection = [ "tests/" ]
