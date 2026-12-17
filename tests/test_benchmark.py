@@ -8,10 +8,12 @@ needs a reason. The full sweep runs with ``-m benchmark`` and
 
 import os
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+from PIL import Image
 
 from cytodxrx.benchmark import (
     HIT_MODELS,
@@ -27,6 +29,8 @@ from cytodxrx.benchmark import (
 from cytodxrx.correction import build_correction_context
 from cytodxrx.correction_registry import CORRECTION_ORDER
 from cytodxrx.simulation import PlantedArtifacts, simulate_experiment
+
+STATIC = Path(__file__).parents[1] / "docs" / "_static"
 
 EXPERIMENT = simulate_experiment(interior_controls=8)
 SHARED = HIT_MODELS["shared direction"]
@@ -101,6 +105,30 @@ def test_artifact_left_is_the_share_of_the_planted_variance(
         clean + left_share * artifact, clean, artifact, effect, context
     )
     assert scores["artifact_left"] == pytest.approx(expected)
+
+
+def test_the_figure_and_tables_on_the_page_come_from_one_sweep() -> None:
+    # docs/make_benchmark.py stamps every output with its sweep's identifier
+    scores = pd.read_csv(STATIC / "benchmark.csv")["sweep"].unique()
+    table = pd.read_csv(STATIC / "benchmark_table.csv")["sweep"].unique()
+    figure = Image.open(STATIC / "benchmark.png").info["Description"]
+    assert len(scores) == 1
+    assert list(table) == list(scores)
+    assert figure == f"sweep {scores[0]}"
+
+
+def test_one_active_compound_gives_a_correlation() -> None:
+    # One active compound with 30 different feature effects is 30 values to
+    # correlate, enough for a correlation; it is not undefined for lack of a
+    # second compound.
+    rng = np.random.default_rng(0)
+    noise = rng.normal(size=(N_WELLS, 30))
+    context = _context(noise)
+    effect = np.zeros_like(noise)
+    active = context.compound == context.compound[context.is_compound][0]
+    effect[active] = rng.normal(size=30)
+    scores = score_method(noise + effect, noise, np.zeros_like(noise), effect, context)
+    assert np.isfinite(scores["correlation"])
 
 
 def _mean_scores(setting: BenchmarkSetting, seeds: range) -> pd.DataFrame:

@@ -81,7 +81,7 @@ The full sweep runs as a test of false corrections with
 CYTODXRX_BENCHMARK=1 uv run pytest -m benchmark
 ```
 
-and redraws this page's figure and table (about ten minutes) with
+and redraws this page's figure and table (about ten minutes; both are stamped with the identifier of the sweep they come from, and a test checks that they match) with
 
 ```bash
 uv run python docs/make_benchmark.py

@@ -230,6 +230,13 @@ def area_under_curve(scores: np.ndarray, positive: np.ndarray) -> float:
     )
 
 
+def _correlation(first: np.ndarray, second: np.ndarray) -> float:
+    """Return Pearson's correlation; NaN for fewer than two values or no spread."""
+    if len(first) < 2 or np.ptp(first) == 0 or np.ptp(second) == 0:  # noqa: PLR2004
+        return float("nan")
+    return float(np.corrcoef(first, second)[0, 1])
+
+
 def compound_profiles(
     values: np.ndarray, context: CorrectionContext
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -300,11 +307,7 @@ def score_method(
     called = score > HIT_THRESHOLD
     return {
         "artifact_left": artifact_left,
-        "correlation": float(
-            np.corrcoef(profiles[active].ravel(), effects[active].ravel())[0, 1]
-        )
-        if active.sum() > 1
-        else np.nan,
+        "correlation": _correlation(profiles[active].ravel(), effects[active].ravel()),
         "sensitivity": float(called[active].mean()) if active.any() else np.nan,
         "specificity": float((~called[~active]).mean()) if (~active).any() else np.nan,
         "auc": area_under_curve(score, active),

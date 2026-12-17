@@ -259,6 +259,32 @@ class ControlInteriorMatching(Correction):
                     pairs.append((rows, reference))
         return pairs
 
+    def _eligible_pairs(
+        self, context: CorrectionContext
+    ) -> tuple[list[tuple[np.ndarray, np.ndarray]], list[str]]:
+        """Return the groups that are tested and fitted, and notes on the others.
+
+        With ``controls``, a group with fewer than `MIN_WELLS_PER_GROUP` outer or
+        reference wells is neither tested nor corrected; detection and fit use
+        this one rule. With ``compounds``, every group takes part (the fit
+        raises on one that is too small).
+        """
+        pairs = self._pairs(context)
+        if self.reference == "compounds":
+            return pairs, []
+        eligible, notes = [], []
+        for rows, reference in pairs:
+            if min(len(rows), len(reference)) < MIN_WELLS_PER_GROUP:
+                notes.append(
+                    f"plate {context.plate[rows[0]]}: {len(rows)} outer and "
+                    f"{len(reference)} interior wells of one control and kind; need "
+                    f"at least {MIN_WELLS_PER_GROUP} of each, so they were left as "
+                    "they are"
+                )
+            else:
+                eligible.append((rows, reference))
+        return eligible, notes
+
     def detect(self, values: np.ndarray, context: CorrectionContext) -> Evidence:
         """Test whether the outer columns differ from the interior compound wells.
 
@@ -279,10 +305,13 @@ class ControlInteriorMatching(Correction):
         cytodxrx.correction.Evidence
             The permutation test, or untested without outer or compound wells.
         """
-        pairs = self._pairs(context)
+        pairs, _ = self._eligible_pairs(context)
         if not pairs:
             return Evidence.untested(
                 "no outer wells with interior reference wells of the same biology"
+                if self.reference == "compounds"
+                else f"no plate has at least {MIN_WELLS_PER_GROUP} outer and "
+                f"{MIN_WELLS_PER_GROUP} interior wells of one control and kind"
             )
         outer_rows = np.concatenate([rows for rows, _ in pairs])
         reference_rows = np.unique(np.concatenate([ref for _, ref in pairs]))
@@ -347,7 +376,14 @@ class ControlInteriorMatching(Correction):
             )
             raise ValueError(what)
         if self.reference == "controls":
-            shift, notes = _shift_by_shrunk_offsets(values, context, pairs)
+            eligible, notes = self._eligible_pairs(context)
+            if not eligible:
+                msg = (
+                    f"no plate has at least {MIN_WELLS_PER_GROUP} outer and "
+                    f"{MIN_WELLS_PER_GROUP} interior wells of one control and kind"
+                )
+                raise ValueError(msg)
+            shift = _shift_by_shrunk_offsets(values, context, eligible)
         else:
             shift, notes = _match_onto_compounds(values, pairs), []
         n_left = int(_outer_wells(context).sum()) - sum(len(rows) for rows, _ in pairs)
@@ -438,7 +474,7 @@ def _shift_by_shrunk_offsets(
     values: np.ndarray,
     context: CorrectionContext,
     pairs: list[tuple[np.ndarray, np.ndarray]],
-) -> tuple[np.ndarray, list[str]]:
+) -> np.ndarray:
     """Move each plate's outer wells by minus its shrunk offset.
 
     One offset is fitted per plate, control, kind of cells and feature, and the
@@ -446,29 +482,15 @@ def _shift_by_shrunk_offsets(
     """
     identity = context.within_kind(context.compound)
     shift = np.zeros_like(values)
-    notes: list[str] = []
     by_label: dict[int, list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]]
     by_label = {}
     for rows, reference in pairs:
         plate = context.plate[rows[0]]
-        if min(len(rows), len(reference)) < MIN_WELLS_PER_GROUP:
-            notes.append(
-                f"plate {plate}: {len(rows)} outer and {len(reference)} interior "
-                f"wells of one control and kind; need at least "
-                f"{MIN_WELLS_PER_GROUP} of each, so they were left as they are"
-            )
-            continue
         scale = _robust_spread(values[(context.plate == plate) & context.is_control])
         offset, error = plate_offset(values[rows], values[reference], scale)
         by_label.setdefault(int(identity[rows[0]]), []).append(
             (rows, offset, error, scale)
         )
-    if not by_label:
-        msg = (
-            f"no plate has at least {MIN_WELLS_PER_GROUP} outer and "
-            f"{MIN_WELLS_PER_GROUP} interior wells of one control and kind"
-        )
-        raise ValueError(msg)
     for groups in by_label.values():
         shrunk = shrunk_plate_offsets(
             np.array([offset for _, offset, _, _ in groups]),
@@ -476,7 +498,7 @@ def _shift_by_shrunk_offsets(
         )
         for (rows, _, _, scale), plate_shrunk in zip(groups, shrunk, strict=True):
             shift[rows] = -plate_shrunk * scale
-    return shift, notes
+    return shift
 
 
 def _match_onto_compounds(

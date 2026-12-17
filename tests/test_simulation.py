@@ -10,10 +10,14 @@ import pytest
 
 from cytodxrx.correction_pipeline import found, run_corrections
 from cytodxrx.decision_rules import SIGNIFICANCE_LEVEL
+from cytodxrx.design import BarcodeColumns, PlatemapColumns, build_experiment_design
+from cytodxrx.experiment import Experiment
+from cytodxrx.plate import PlateFormat
 from cytodxrx.simulation import (
     PlantedArtifacts,
     simulate_experiment,
     simulate_profiles,
+    simulated_platemaps,
 )
 
 ALL = ["control_column_offset", "control_interior_offset", "cell_count", "tilt"]
@@ -188,3 +192,28 @@ def test_technical_mode_adjusts_by_position_not_by_a_well_s_own_count() -> None:
     technical_change = np.linalg.norm(after - before)
     observed_change = np.linalg.norm(observed_after - observed_before)
     assert technical_change < 0.1 * observed_change
+
+
+def test_controls_listed_by_name_get_no_compound_effect() -> None:
+    # Platemaps that list the vehicle as a treatment ("DMSO" in the compound
+    # column) mark controls by that name; with every compound active, the
+    # controls must still have no compound effect.
+    barcodes, platemaps = simulated_platemaps()
+    for platemap in platemaps.values():
+        platemap["compound"] = platemap["compound"].fillna("DMSO")
+    design = build_experiment_design(
+        barcodes,
+        platemaps,
+        PlateFormat(8, 12),
+        BarcodeColumns("plate", "map"),
+        PlatemapColumns(
+            "well", "compound", solvent="solvent", control_values=("DMSO",)
+        ),
+    )
+    experiment = Experiment(plate_format=PlateFormat(8, 12), design=design)
+    simulated = simulate_profiles(experiment, active_fraction=1.0, effect_mean=1.0)
+    wells = design[design["Metadata_Role"] != "empty"].reset_index(drop=True)
+    is_control = (wells["Metadata_Role"] == "control").to_numpy()
+    assert is_control.any()
+    assert (simulated.truth["compound_effect"][is_control] == 0).all()
+    assert (simulated.truth["compound_effect"][~is_control] != 0).all()

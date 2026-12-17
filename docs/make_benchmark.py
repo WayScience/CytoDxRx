@@ -8,9 +8,21 @@ them, so rerun it after a change to the package:
     uv run python docs/make_benchmark.py
 
 With ``--plot-only`` it redraws the figure and table from the saved scores.
+
+All three files carry the identifier of the sweep they come from (a hash of its
+settings and the time it finished): a ``sweep`` column in the two tables, and the
+caption and ``Description`` metadata of the figure. They are written to
+temporary files and moved into place only once all three are done, so the
+figure and table on the page always come from one completed sweep
+(``tests/test_benchmark.py`` checks that they match).
 """
 
+import hashlib
+import json
+import os
 import sys
+from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 import matplotlib as mpl
@@ -20,13 +32,20 @@ mpl.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from cytodxrx.benchmark import HIT_MODELS, run_sweep, summarize
+from cytodxrx.benchmark import (
+    ARTIFACT_SETTINGS,
+    HIT_MODELS,
+    HIT_RATES,
+    run_sweep,
+    summarize,
+)
 
 STATIC = Path(__file__).parent / "_static"
 SCORES = STATIC / "benchmark.csv"
 FIGURE = STATIC / "benchmark.png"
 TABLE = STATIC / "benchmark_table.csv"
 TABLE_HITS, TABLE_HIT_RATE = "shared direction", 0.5
+SEEDS = range(10)
 PANELS = ["none", "tilt 1", "control column 2", "control interior 2", "all"]
 METHODS = {
     "no_correction": ("no correction", "#8a8a8a", "-"),
@@ -40,7 +59,25 @@ ROWS = [
 ]
 
 
-def draw(summary: pd.DataFrame) -> None:
+def sweep_identifier() -> str:
+    """Name a sweep by a hash of its settings and the time it finished."""
+    settings = {
+        "hit_rates": HIT_RATES,
+        "hit_models": HIT_MODELS,
+        "artifacts": {name: asdict(p) for name, p in ARTIFACT_SETTINGS.items()},
+        "seeds": list(SEEDS),
+    }
+    digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode())
+    finished = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return f"{digest.hexdigest()[:12]}-{finished}"
+
+
+def _temporary(path: Path) -> Path:
+    """Return the temporary file that ``path`` is written to first."""
+    return path.with_name(f".{path.stem}.tmp{path.suffix}")
+
+
+def draw(summary: pd.DataFrame, path: Path) -> None:
     """Draw AUC and specificity against hit rate, by hit model and artifact."""
     hit_models = list(HIT_MODELS)
     n_rows = len(ROWS) * len(hit_models)
@@ -78,11 +115,14 @@ def draw(summary: pd.DataFrame) -> None:
                     ax.set_xlabel("hit rate (%)")
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=len(METHODS), frameon=False)
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
-    fig.savefig(FIGURE, dpi=110)
+    sweep = summary["sweep"].iloc[0]
+    fig.text(0.99, 0.003, f"sweep {sweep}", ha="right", va="bottom", fontsize=7)
+    fig.tight_layout(rect=(0, 0.01, 1, 0.96))
+    fig.savefig(path, dpi=110, metadata={"Description": f"sweep {sweep}"})
+    plt.close(fig)
 
 
-def table(summary: pd.DataFrame) -> None:
+def table(summary: pd.DataFrame, path: Path) -> None:
     """Write the share of each artifact left and how often CytoDxRx found each."""
     part = summary[
         (summary["hits"] == TABLE_HITS) & (summary["hit_rate"] == TABLE_HIT_RATE)
@@ -100,17 +140,23 @@ def table(summary: pd.DataFrame) -> None:
         [c for c in part.columns if c.startswith("found_")]
     ]
     found.columns = [c.replace("found_", "found: ") for c in found.columns]
-    out = left.join(found).reset_index()
-    out.round(2).to_csv(TABLE, index=False, na_rep="")
+    out = left.join(found).reset_index().round(2)
+    out["sweep"] = summary["sweep"].iloc[0]
+    out.to_csv(path, index=False, na_rep="")
 
 
 def main() -> None:
-    """Run the sweep (unless ``--plot-only``), save the scores and draw the figure."""
-    if "--plot-only" not in sys.argv:
-        summarize(run_sweep()).round(3).to_csv(SCORES, index=False)
-    summary = pd.read_csv(SCORES)
-    draw(summary)
-    table(summary)
+    """Run the sweep (unless ``--plot-only``), then write scores, figure and table."""
+    if "--plot-only" in sys.argv:
+        summary = pd.read_csv(SCORES)
+    else:
+        summary = summarize(run_sweep(seeds=SEEDS)).round(3)
+        summary["sweep"] = sweep_identifier()
+    summary.to_csv(_temporary(SCORES), index=False)
+    draw(summary, _temporary(FIGURE))
+    table(summary, _temporary(TABLE))
+    for path in (SCORES, FIGURE, TABLE):
+        os.replace(_temporary(path), path)
 
 
 if __name__ == "__main__":

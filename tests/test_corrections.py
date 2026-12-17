@@ -305,6 +305,29 @@ def test_a_plate_without_enough_interior_controls_is_left_with_a_note() -> None:
     assert any("plate Q" in note for note in fitted.notes)
 
 
+def test_detection_uses_only_the_groups_the_fit_corrects() -> None:
+    # Plate P has eight outer and eight interior DMSO wells that agree (noise).
+    # Plates Q0 to Q3 each have eight outer DMSO wells 50 above their single
+    # interior DMSO well: too few interior wells to fit, so they are left as
+    # they are, and they must not make the test find an offset either.
+    rng = np.random.default_rng(0)
+    plates, roles, columns = ["P"] * 17, ["control"] * 16 + ["compound"], []
+    columns += [2] * 8 + [6] * 9
+    values = list(rng.normal(size=17))
+    for q in range(4):
+        plates += [f"Q{q}"] * 10
+        roles += ["control"] * 9 + ["compound"]
+        columns += [2] * 8 + [6] * 2
+        values += [*(50 + rng.normal(size=8)), 0.0, 0.0]
+    context = _context(plates, roles, columns)
+    values = np.array(values)[:, None]
+    correction = ControlInteriorMatching()
+    assert not found(correction.detect(values, context))
+    fitted = correction.fit(values, context)
+    assert (fitted.shift[np.array(plates) != "P"] == 0).all()
+    assert sum("plate Q" in note for note in fitted.notes) == 4
+
+
 def test_without_shared_controls_the_interior_offset_is_not_fitted() -> None:
     context = _context(
         ["P"] * 6, ["control", "control"] + ["compound"] * 4, [2, 2, 5, 5, 6, 6]
