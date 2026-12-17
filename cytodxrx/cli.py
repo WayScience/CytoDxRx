@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from cytodxrx import __version__
+from cytodxrx.atomic_files import staging_folder
 from cytodxrx.discover import discover_corrections
 from cytodxrx.experiment_file import read_experiment_file
 from cytodxrx.inspect_design import (
@@ -19,7 +20,8 @@ from cytodxrx.inspect_design import (
 from cytodxrx.plan.apply import (
     apply_correction_plan,
     apply_correction_plan_to_parquet,
-    write_provenance,
+    check_output_is_not_input,
+    publish_with_provenance,
 )
 from cytodxrx.profiles_io import read_profiles
 
@@ -61,27 +63,37 @@ def _discover(arguments: argparse.Namespace) -> int:
 
 
 def _apply(arguments: argparse.Namespace) -> int:
-    """Run ``cytodxrx apply``: write the corrected profiles and their provenance."""
+    """Run ``cytodxrx apply``: write the corrected profiles and their provenance.
+
+    Both are staged and then published together (`publish_with_provenance`), so
+    a provenance file never sits beside output it does not describe, as long as
+    one apply at a time writes to that output. The output is staged under its
+    own name, so pandas picks the compression of ``.csv.gz`` from it.
+    """
     output = Path(arguments.output)
     inputs = [Path(path) for path in arguments.profiles]
-    if (
+    stream = (
         len(inputs) == 1
         and inputs[0].suffix == ".parquet"
         and output.suffix == ".parquet"
-    ):
-        provenance = apply_correction_plan_to_parquet(
-            arguments.correction_plan, inputs[0], output
-        )
-    else:
-        corrected, provenance = apply_correction_plan(
-            arguments.correction_plan, read_profiles(inputs)
-        )
-        if output.suffix == ".parquet":
-            corrected.to_parquet(output, index=False)
+    )
+    if stream:
+        check_output_is_not_input(inputs[0], output)
+    with staging_folder(output) as staged:
+        if stream:
+            provenance = apply_correction_plan_to_parquet(
+                arguments.correction_plan, inputs[0], staged
+            )
         else:
-            corrected.to_csv(output, index=False)
-        provenance["rows"] = len(corrected)
-    provenance_path = write_provenance(provenance, output)
+            corrected, provenance = apply_correction_plan(
+                arguments.correction_plan, read_profiles(inputs)
+            )
+            if output.suffix == ".parquet":
+                corrected.to_parquet(staged, index=False)
+            else:
+                corrected.to_csv(staged, index=False)
+            provenance["rows"] = len(corrected)
+        provenance_path = publish_with_provenance(staged, provenance, output)
     applied = [entry["technical_artifact"] for entry in provenance["applied"]]
     sys.stdout.write(
         f"applied {', '.join(applied) or 'no correction'} "

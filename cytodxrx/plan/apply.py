@@ -5,13 +5,15 @@ its tables, and adds the approved correction tables, by plate and well, to
 well-level or single-cell profiles.
 `apply_correction_plan_to_parquet` does the same for a parquet file too large to
 read at once, one batch of rows at a time.
-Both return a provenance record: the plan, its checksum, and the entries and
-tables that were applied.
+Both return a provenance record: the plan, its checksum, its run, and the
+entries and tables that were applied. The plan is read once, so what is applied
+and the checksum recorded come from the same bytes.
+`publish_with_provenance` moves a staged output and its provenance into place
+so that a provenance file never describes data it was not written with.
 """
 
 import json
 import os
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -20,15 +22,18 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from cytodxrx import __version__
+from cytodxrx.atomic_files import staging_path, write_atomically
 from cytodxrx.correction_table import (
     KEY_COLUMNS,
     add_correction_table,
-    file_checksum,
     read_correction_table,
 )
 from cytodxrx.design import WELL
 from cytodxrx.exceptions import ExperimentError
-from cytodxrx.plan.correction_plan import CorrectionPlan, read_correction_plan
+from cytodxrx.plan.correction_plan import (
+    CorrectionPlan,
+    read_correction_plan_snapshot,
+)
 from cytodxrx.plate import PlateFormat
 
 
@@ -51,12 +56,13 @@ def _combined_table(plan: CorrectionPlan, plan_dir: Path) -> pd.DataFrame | None
     return combined.reset_index()
 
 
-def _provenance(plan: CorrectionPlan, plan_path: Path) -> dict:
+def _provenance(plan: CorrectionPlan, plan_path: Path, plan_sha256: str) -> dict:
     """Return the provenance record: the plan, its checksum, and the applied tables."""
     return {
         "applied_by": f"cytodxrx {__version__}",
         "correction_plan": str(plan_path),
-        "correction_plan_sha256": file_checksum(plan_path),
+        "correction_plan_sha256": plan_sha256,
+        "run_id": plan.run_id,
         "written_by": plan.software_version,
         "applied": [
             {
@@ -96,10 +102,10 @@ def apply_correction_plan(
         is not covered by the corrections.
     """
     plan_path = Path(plan_path).resolve()
-    plan = read_correction_plan(plan_path)
+    plan, plan_sha256 = read_correction_plan_snapshot(plan_path)
     rows, columns = plan.experiment["plate_format"]
     combined = _combined_table(plan, plan_path.parent)
-    provenance = _provenance(plan, plan_path)
+    provenance = _provenance(plan, plan_path, plan_sha256)
     if combined is None:
         return profiles.copy(), provenance
     canonical = PlateFormat(rows, columns).normalize_all(profiles[WELL])
@@ -141,25 +147,17 @@ def apply_correction_plan_to_parquet(
         If the output is the input file.
     """
     input_path, output_path = Path(input_path), Path(output_path)
-    if output_path.resolve() == input_path.resolve() or (
-        output_path.exists() and output_path.samefile(input_path)
-    ):
-        msg = f"the output {output_path} is the input file; choose another path"
-        raise ValueError(msg)
+    check_output_is_not_input(input_path, output_path)
     plan_path = Path(plan_path).resolve()
-    plan = read_correction_plan(plan_path)
+    plan, plan_sha256 = read_correction_plan_snapshot(plan_path)
     rows, columns = plan.experiment["plate_format"]
     plate_format = PlateFormat(rows, columns)
     combined = _combined_table(plan, plan_path.parent)
-    provenance = _provenance(plan, plan_path)
+    provenance = _provenance(plan, plan_path, plan_sha256)
     source = pq.ParquetFile(input_path)
     schema = _corrected_schema(source.schema_arrow, combined)
     written = 0
-    handle, name = tempfile.mkstemp(
-        dir=output_path.parent, prefix=output_path.name + ".", suffix=".partial"
-    )
-    os.close(handle)
-    partial = Path(name)
+    partial = staging_path(output_path)
     try:
         with pq.ParquetWriter(partial, schema) as writer:
             for batch in source.iter_batches(batch_size=batch_size):
@@ -189,8 +187,48 @@ def _corrected_schema(schema: pa.Schema, combined: pd.DataFrame | None) -> pa.Sc
     return schema
 
 
+def check_output_is_not_input(input_path: str | Path, output_path: str | Path) -> None:
+    """Refuse an output path that is the input file.
+
+    Parameters
+    ----------
+    input_path : str or pathlib.Path
+        The input file.
+    output_path : str or pathlib.Path
+        The output file to write.
+
+    Raises
+    ------
+    ValueError
+        If both paths name the same file.
+    """
+    input_path, output_path = Path(input_path), Path(output_path)
+    if output_path.resolve() == input_path.resolve() or (
+        output_path.exists() and output_path.samefile(input_path)
+    ):
+        msg = f"the output {output_path} is the input file; choose another path"
+        raise ValueError(msg)
+
+
+def provenance_path(output_path: str | Path) -> Path:
+    """Return where the provenance of a corrected file goes.
+
+    Parameters
+    ----------
+    output_path : str or pathlib.Path
+        The corrected file.
+
+    Returns
+    -------
+    pathlib.Path
+        ``<name>.provenance.json`` next to it.
+    """
+    path = Path(output_path)
+    return path.with_name(path.name + ".provenance.json")
+
+
 def write_provenance(provenance: dict, output_path: str | Path) -> Path:
-    """Write the provenance next to a corrected file.
+    """Write the provenance next to a corrected file, in one step.
 
     Parameters
     ----------
@@ -204,7 +242,49 @@ def write_provenance(provenance: dict, output_path: str | Path) -> Path:
     pathlib.Path
         The provenance file.
     """
-    path = Path(output_path)
-    target = path.with_name(path.name + ".provenance.json")
-    target.write_text(json.dumps(provenance, indent=2) + "\n")
+    return write_atomically(
+        provenance_path(output_path), json.dumps(provenance, indent=2) + "\n"
+    )
+
+
+def publish_with_provenance(
+    staged_output: str | Path, provenance: dict, output_path: str | Path
+) -> Path:
+    """Move a staged corrected file and its provenance into place.
+
+    The provenance is staged first. Then the old provenance file is removed, the
+    output is moved into place, and the provenance is moved next to it. If this
+    stops part way, the result is the old output and its provenance, or an
+    output without provenance, never an output beside the provenance of another.
+    This holds while one process at a time publishes to ``output_path``.
+    An output that is replaced keeps its permissions.
+
+    Parameters
+    ----------
+    staged_output : str or pathlib.Path
+        The corrected file, written in full, in the folder of ``output_path``.
+    provenance : dict
+        The provenance of the corrected file.
+    output_path : str or pathlib.Path
+        Where the corrected file goes.
+
+    Returns
+    -------
+    pathlib.Path
+        The provenance file.
+    """
+    output_path = Path(output_path)
+    target = provenance_path(output_path)
+    staged_provenance = staging_path(target)
+    if output_path.exists():
+        Path(staged_output).chmod(output_path.stat().st_mode & 0o7777)
+    try:
+        staged_provenance.write_text(
+            json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
+        )
+        target.unlink(missing_ok=True)
+        os.replace(staged_output, output_path)
+        os.replace(staged_provenance, target)
+    finally:
+        staged_provenance.unlink(missing_ok=True)
     return target
