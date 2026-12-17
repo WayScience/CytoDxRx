@@ -3,8 +3,6 @@
   <img alt="CytoDxRx" height="120" src="logo/with-text-for-light-bg.svg">
 </picture>
 
-# CytoDxRx
-
 Diagnose and correct technical artifacts in image-based profiles.
 
 ![CytoDxRx inspects the plate design, discovers artifacts, has a person review each correction, and applies the approved ones](docs/_static/overview.gif)
