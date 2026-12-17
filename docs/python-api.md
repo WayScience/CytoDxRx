@@ -121,6 +121,9 @@ The command line (`cytodxrx inspect`, `discover`, `apply`) calls these functions
 .. automodule:: cytodxrx.config_checks
    :members:
 
+.. automodule:: cytodxrx.atomic_files
+   :members:
+
 .. automodule:: cytodxrx.exceptions
    :members:
 ```

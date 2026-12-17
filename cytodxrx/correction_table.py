@@ -8,6 +8,7 @@ Tables are written as parquet files.
 """
 
 import hashlib
+import io
 from pathlib import Path
 
 import numpy as np
@@ -141,7 +142,8 @@ def read_correction_table(
     path : str or pathlib.Path
         The parquet file.
     checksum : str, optional
-        The expected SHA-256 checksum; a different file is an error.
+        The expected SHA-256 checksum; a different file is an error. The file
+        is read once, and the bytes that were checked are the bytes decoded.
 
     Returns
     -------
@@ -153,10 +155,13 @@ def read_correction_table(
     cytodxrx.exceptions.ExperimentError
         If the checksum differs or the table is not a correction table.
     """
-    if checksum is not None and file_checksum(path) != checksum:
+    # hash and decode the same bytes, so a file replaced after the check cannot
+    # be used under the checksum the plan approved
+    data = Path(path).read_bytes()
+    if checksum is not None and hashlib.sha256(data).hexdigest() != checksum:
         msg = f"{path} has changed since the correction plan was written"
         raise ExperimentError(msg)
-    table = pd.read_parquet(path)
+    table = pd.read_parquet(io.BytesIO(data))
     check_correction_table(table)
     return table
 

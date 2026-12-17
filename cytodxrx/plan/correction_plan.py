@@ -14,24 +14,33 @@ Rules that `read_correction_plan` enforces:
   that come before it in the correction order are those.
   Otherwise its table does not fit the approved corrections, and discover must
   be run again with that choice.
+
+Each discover run has a ``run_id``, written in the plan and shown in the report,
+so a person can tell that the report they read belongs to the plan they edit.
 """
 
+import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 
+from cytodxrx.atomic_files import write_atomically
 from cytodxrx.config_checks import check_keys, load_yaml
 from cytodxrx.correction_registry import CORRECTION_ORDER
 from cytodxrx.position_effect_identifiability import Identifiability
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+"""The version that is written; version 1, a plan without ``run_id``, is still read."""
+SUPPORTED_VERSIONS = (1, 2)
+_RUN_ID_SINCE = 2
 STATUSES = ("proposed", "approved", "rejected")
 GRADES = tuple(grade.value for grade in Identifiability)
 
 _PLAN_KEYS = {
     "cytodxrx_plan",
     "software_version",
+    "run_id",
     "experiment_file",
     "experiment",
     "decision_rules",
@@ -119,6 +128,9 @@ class CorrectionPlan:
         The numbers the decisions used.
     entries : list of PlanEntry
         One per tested artifact, in the correction order.
+    run_id : str or None
+        The discover run that wrote the plan, its tables and its report; None
+        for a version 1 plan, which has none.
     """
 
     software_version: str
@@ -126,6 +138,7 @@ class CorrectionPlan:
     experiment: dict
     decision_rules: dict
     entries: list[PlanEntry]
+    run_id: str | None = None
 
     def approved(self) -> list[PlanEntry]:
         """Return the approved entries, in the correction order.
@@ -242,9 +255,16 @@ def correction_plan_from_dict(raw: object) -> CorrectionPlan:
     CorrectionPlanError
         If the plan breaks a rule; see `check_correction_plan`.
     """
-    table = _check_keys(raw, _PLAN_KEYS, "the correction plan")
-    if table["cytodxrx_plan"] != FORMAT_VERSION:
-        msg = f"correction plan version {table['cytodxrx_plan']!r} is not supported"
+    version = raw.get("cytodxrx_plan") if isinstance(raw, dict) else None
+    if version not in SUPPORTED_VERSIONS:
+        msg = f"correction plan version {version!r} is not supported"
+        raise CorrectionPlanError(msg)
+    has_run_id = version >= _RUN_ID_SINCE
+    keys = _PLAN_KEYS if has_run_id else _PLAN_KEYS - {"run_id"}
+    table = _check_keys(raw, keys, "the correction plan")
+    run_id = table.get("run_id")
+    if has_run_id and not (isinstance(run_id, str) and run_id):
+        msg = "run_id must be the text that discover wrote"
         raise CorrectionPlanError(msg)
     _check_keys(table["experiment"], _EXPERIMENT_KEYS, "experiment")
     if not isinstance(table["entries"], list):
@@ -256,6 +276,7 @@ def correction_plan_from_dict(raw: object) -> CorrectionPlan:
         experiment=dict(table["experiment"]),
         decision_rules=dict(table["decision_rules"]),
         entries=[_entry_from_dict(entry) for entry in table["entries"]],
+        run_id=run_id,
     )
     check_correction_plan(plan)
     return plan
@@ -272,11 +293,14 @@ def correction_plan_to_dict(plan: CorrectionPlan) -> dict:
     Returns
     -------
     dict
-        The plan, with the keys in the documented order.
+        The plan, with the keys in the documented order; a plan without a
+        ``run_id`` is written as version 1.
     """
+    run = {} if plan.run_id is None else {"run_id": plan.run_id}
     return {
-        "cytodxrx_plan": FORMAT_VERSION,
+        "cytodxrx_plan": FORMAT_VERSION if plan.run_id is not None else 1,
         "software_version": plan.software_version,
+        **run,
         "experiment_file": plan.experiment_file,
         "experiment": plan.experiment,
         "decision_rules": plan.decision_rules,
@@ -305,16 +329,20 @@ def write_correction_plan(plan: CorrectionPlan, path: str | Path) -> None:
     plan : CorrectionPlan
         The plan.
     path : str or pathlib.Path
-        The file to write.
+        The file to write; it is replaced in one step, so a reader never sees
+        part of it.
     """
     check_correction_plan(plan)
     header = (
         "# CytoDxRx correction plan. Change only the status of an entry: proposed,\n"
         "# approved or rejected. apply uses only the approved entries.\n"
     )
-    Path(path).write_text(
+    if plan.run_id is not None:
+        header += f"# Approve from the report of the same run: {plan.run_id}.\n"
+    write_atomically(
+        path,
         header
-        + yaml.safe_dump(correction_plan_to_dict(plan), sort_keys=False, width=88)
+        + yaml.safe_dump(correction_plan_to_dict(plan), sort_keys=False, width=88),
     )
 
 
@@ -336,7 +364,35 @@ def read_correction_plan(path: str | Path) -> CorrectionPlan:
     CorrectionPlanError
         If the plan repeats a key or breaks a rule; see `check_correction_plan`.
     """
+    return read_correction_plan_snapshot(path)[0]
+
+
+def read_correction_plan_snapshot(path: str | Path) -> tuple[CorrectionPlan, str]:
+    """Read and check a correction plan, and return the checksum of what was read.
+
+    The file is read once: the plan and the checksum come from the same bytes,
+    so a file edited while it is being used cannot be recorded with a checksum
+    of something that was not applied.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        The YAML file.
+
+    Returns
+    -------
+    tuple of CorrectionPlan and str
+        The plan and the SHA-256 checksum of the bytes it was read from.
+
+    Raises
+    ------
+    CorrectionPlanError
+        If the plan repeats a key or breaks a rule; see `check_correction_plan`.
+    """
     path = Path(path)
-    return correction_plan_from_dict(
-        load_yaml(path.read_text(), f"correction plan {path.name}", CorrectionPlanError)
+    data = path.read_bytes()
+    text = data.decode("utf-8")
+    plan = correction_plan_from_dict(
+        load_yaml(text, f"correction plan {path.name}", CorrectionPlanError)
     )
+    return plan, hashlib.sha256(data).hexdigest()

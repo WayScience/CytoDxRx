@@ -176,6 +176,9 @@ def _header(result: "DiscoveryResult") -> list[str]:
         "<meta name='viewport' content='width=device-width, initial-scale=1'>",
         f"<title>CytoDxRx report</title><style>{_STYLE}</style></head><body>",
         "<h1>CytoDxRx report</h1>",
+        f"<p>Run <code>{html.escape(str(plan.run_id))}</code>. This report belongs "
+        "to the <code>correction_plan.yaml</code> with the same <code>run_id</code>; "
+        "if they differ, run discover again.</p>",
         f"<p>CytoDxRx {html.escape(plan.software_version)}; "
         f"{plan.experiment['wells']} wells on {len(plan.experiment['plates'])} plates, "
         f"{plan.experiment['features']} features. A test finds an artifact when its "
@@ -323,4 +326,4 @@ def write_report(result: "DiscoveryResult", path: str | Path) -> None:
     path : str or pathlib.Path
         The HTML file to write.
     """
-    Path(path).write_text(build_report(result))
+    Path(path).write_text(build_report(result), encoding="utf-8")

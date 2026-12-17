@@ -1,14 +1,22 @@
 """End-to-end tests of discover, the correction plan and apply on a simulated
 experiment written to files, with a tilt and a cell-count effect planted."""
 
+import hashlib
+import json
+import os
+from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 
 import numpy as np
 import pandas as pd
 import pytest
 import yaml
 
+import cytodxrx.discover
+import cytodxrx.plan.apply
 from cytodxrx.cli import main
+from cytodxrx.correction_registry import CORRECTION_ORDER
 from cytodxrx.discover import discover_corrections
 from cytodxrx.exceptions import ExperimentError
 from cytodxrx.experiment_file import read_experiment_file
@@ -64,6 +72,91 @@ def test_discover_writes_the_plan_tables_and_report(discovered: Path) -> None:
     report = (out / "report.html").read_text()
     assert "<h1>CytoDxRx report</h1>" in report
     assert report.count("data:image/png;base64") >= 3
+    # the report, the plan and the tables are of one run
+    assert plan.run_id
+    assert f"Run <code>{plan.run_id}</code>" in report
+    assert tilt.correction_table["path"] == f"corrections/{plan.run_id}/tilt.parquet"
+    assert not list(out.glob("*.partial"))
+
+
+def _report_run_id(report: Path) -> str:
+    text = report.read_text()
+    return text.split("Run <code>", 1)[1].split("</code>", 1)[0]
+
+
+@pytest.mark.parametrize(
+    "interrupted", ["write_report", "write_inspection", "write_correction_plan"]
+)
+def test_an_interrupted_rerun_leaves_the_previous_run_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupted: str
+) -> None:
+    # A rerun into the same folder stops while writing its files. The plan a
+    # person approved must still match its report and its tables, and apply.
+    experiment = write_simulated_experiment(
+        tmp_path, PlantedArtifacts(tilt=0.5), seed=2
+    )
+    out = tmp_path / "out"
+    discover_corrections(read_experiment_file(experiment), out)
+    _approve_proposed(out / "correction_plan.yaml")
+    before = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
+
+    def stop(*args: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cytodxrx.discover, interrupted, stop)
+    with pytest.raises(KeyboardInterrupt):
+        discover_corrections(read_experiment_file(experiment), out)
+    monkeypatch.undo()
+
+    after = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
+    assert after == before
+    plan = read_correction_plan(out / "correction_plan.yaml")
+    assert _report_run_id(out / "report.html") == plan.run_id
+    _, provenance = apply_correction_plan(
+        out / "correction_plan.yaml", pd.read_parquet(tmp_path / "profiles.parquet")
+    )
+    assert [a["technical_artifact"] for a in provenance["applied"]] == [
+        entry.technical_artifact for entry in plan.approved()
+    ]
+    assert provenance["run_id"] == plan.run_id
+
+
+def test_a_complete_rerun_replaces_the_previous_run(tmp_path: Path) -> None:
+    experiment = write_simulated_experiment(
+        tmp_path, PlantedArtifacts(tilt=0.5), seed=2
+    )
+    out = tmp_path / "out"
+    first = discover_corrections(read_experiment_file(experiment), out).plan
+    second = discover_corrections(read_experiment_file(experiment), out).plan
+    assert second.run_id != first.run_id
+    assert read_correction_plan(out / "correction_plan.yaml").run_id == second.run_id
+    assert _report_run_id(out / "report.html") == second.run_id
+    assert [p.name for p in (out / "corrections").iterdir()] == [second.run_id]
+
+
+def test_a_run_that_fits_no_table_writes_its_plan(tmp_path: Path) -> None:
+    experiment = write_simulated_experiment(
+        tmp_path, PlantedArtifacts(tilt=0.5), seed=2
+    )
+    out = tmp_path / "out"
+    plan = discover_corrections(
+        read_experiment_file(experiment), out, exclude=tuple(CORRECTION_ORDER)
+    ).plan
+    assert plan.entries == []
+    assert read_correction_plan(out / "correction_plan.yaml").run_id == plan.run_id
+    assert not (out / "corrections").exists()
+
+
+def test_a_version_1_plan_is_still_read(discovered: Path) -> None:
+    raw = yaml.safe_load((discovered / "out" / "correction_plan.yaml").read_text())
+    assert raw["cytodxrx_plan"] == 2
+    del raw["run_id"]
+    with pytest.raises(CorrectionPlanError, match="missing"):
+        correction_plan_from_dict(raw)
+    raw["cytodxrx_plan"] = 1
+    plan = correction_plan_from_dict(raw)
+    assert plan.run_id is None
+    assert correction_plan_to_dict(plan) == raw
 
 
 def test_the_plan_round_trips(discovered: Path) -> None:
@@ -150,6 +243,50 @@ def test_apply_uses_only_approved_entries(discovered: Path, tmp_path: Path) -> N
         for e in approved
     )
     assert corrected["f00"].to_numpy() == pytest.approx(expected)
+
+
+def _apply_in_memory(plan_path: Path, profiles_path: Path, tmp_path: Path) -> dict:
+    return apply_correction_plan(plan_path, pd.read_parquet(profiles_path))[1]
+
+
+def _apply_to_parquet(plan_path: Path, profiles_path: Path, tmp_path: Path) -> dict:
+    return apply_correction_plan_to_parquet(
+        plan_path, profiles_path, tmp_path / "corrected.parquet"
+    )
+
+
+@pytest.mark.parametrize("apply", [_apply_in_memory, _apply_to_parquet])
+def test_the_provenance_records_the_plan_that_was_applied(
+    discovered: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    apply: Callable[[Path, Path, Path], dict],
+) -> None:
+    # The plan is edited while apply reads its tables. The provenance must
+    # record the checksum of the plan that was applied, not of the edited file.
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "corrections").symlink_to(discovered / "out" / "corrections")
+    plan_path = out / "correction_plan.yaml"
+    plan_path.write_text((discovered / "out" / "correction_plan.yaml").read_text())
+    _approve_proposed(plan_path)
+    applied = plan_path.read_bytes()
+    plan = read_correction_plan(plan_path)
+    approved = [entry.technical_artifact for entry in plan.approved()]
+    assert approved
+    read_table = cytodxrx.plan.apply.read_correction_table
+
+    def read_while_edited(*args: object) -> pd.DataFrame:
+        plan_path.write_text(
+            plan_path.read_text().replace("status: approved", "status: rejected")
+        )
+        return read_table(*args)
+
+    monkeypatch.setattr(cytodxrx.plan.apply, "read_correction_table", read_while_edited)
+    provenance = apply(plan_path, discovered / "profiles.parquet", tmp_path)
+    assert plan_path.read_bytes() != applied
+    assert provenance["correction_plan_sha256"] == hashlib.sha256(applied).hexdigest()
+    assert [a["technical_artifact"] for a in provenance["applied"]] == approved
 
 
 def test_single_cells_are_corrected_like_their_well(
@@ -286,6 +423,66 @@ def test_the_command_line_runs_discover_and_apply(
     assert list(corrected.columns) == list(original.columns)
     assert not np.allclose(corrected["f00"], original["f00"])
     assert (tmp_path / "corrected.csv.provenance.json").exists()
+
+
+def _fail_on_dumps(*args: object, **kwargs: object) -> str:
+    raise OSError("disk full")
+
+
+_replace = os.replace
+
+
+def _fail_on_provenance_move(source: object, target: object) -> None:
+    if str(target).endswith(".provenance.json"):
+        raise OSError("disk full")
+    _replace(source, target)
+
+
+@pytest.mark.parametrize(
+    ("module", "name", "failure", "published"),
+    [
+        (json, "dumps", _fail_on_dumps, False),
+        (os, "replace", _fail_on_provenance_move, True),
+    ],
+    ids=["provenance not written", "provenance not moved"],
+)
+def test_an_interrupted_apply_never_leaves_output_beside_old_provenance(  # noqa: PLR0917
+    discovered: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    module: ModuleType,
+    name: str,
+    failure: Callable[..., object],
+    published: bool,
+) -> None:
+    # A first apply writes the uncorrected profiles and their provenance; a
+    # second apply, of an approved plan, fails part way. The output must keep
+    # its own provenance, or have none, never the provenance of the first.
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "corrections").symlink_to(discovered / "out" / "corrections")
+    plan_path = out / "correction_plan.yaml"
+    plan_path.write_text((discovered / "out" / "correction_plan.yaml").read_text())
+    output = tmp_path / "corrected.csv"
+    command = ["apply", str(plan_path), str(discovered / "profiles.parquet")]
+    assert main([*command, "--output", str(output)]) == 0
+    first = (output.read_bytes(), Path(f"{output}.provenance.json").read_bytes())
+
+    _approve_proposed(plan_path)
+    monkeypatch.setattr(module, name, failure)
+    with pytest.raises(OSError, match="disk full"):
+        main([*command, "--output", str(output)])
+    monkeypatch.undo()
+
+    sidecar = Path(f"{output}.provenance.json")
+    if published:
+        assert output.read_bytes() != first[0]
+        assert not sidecar.exists()
+    else:
+        assert (output.read_bytes(), sidecar.read_bytes()) == first
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        ["out", output.name] + ([sidecar.name] if not published else [])
+    )
 
 
 def test_a_cell_count_mode_must_be_chosen_to_adjust_it(tmp_path: Path) -> None:
