@@ -1,19 +1,13 @@
 """Tests for plate layouts and compound replicate counts."""
 
 import pandas as pd
+from conftest import build_design
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from cytodxrx.design import (
-    COMPOUND,
-    PLATE,
-    BarcodeColumns,
-    PlatemapColumns,
-    build_experiment_design,
-)
+from cytodxrx.design import COMPOUND, PLATE, PlatemapColumns
 from cytodxrx.plate_layout import count_compound_replicates, find_plate_layouts
 
-BARCODE_COLUMNS = BarcodeColumns("plate", "map")
 PLATEMAP_COLUMNS = PlatemapColumns("well", "compound", solvent="solvent")
 PLATE_SHAPE = (1, 3)
 COUNT_COLUMNS = [
@@ -41,11 +35,8 @@ def _experiment_design(
     platemap_name_by_plate: dict[str, str], platemaps: dict[str, pd.DataFrame]
 ) -> pd.DataFrame:
     """Build the design from a platemap name for each plate and the platemaps."""
-    barcode_table = pd.DataFrame(
-        list(platemap_name_by_plate.items()), columns=["plate", "map"]
-    )
-    return build_experiment_design(
-        barcode_table, platemaps, PLATE_SHAPE, BARCODE_COLUMNS, PLATEMAP_COLUMNS
+    return build_design(
+        platemaps, platemap_name_by_plate, PLATE_SHAPE, PLATEMAP_COLUMNS
     )
 
 

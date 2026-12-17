@@ -22,6 +22,32 @@ uv run pre-commit run --all-files
 
 # the documentation, with warnings as errors
 uv run --group docs sphinx-build -W -b html docs docs/_build/html
+
+# rerun the example notebook after changing the package (the docs show its outputs)
+uv run --group docs jupyter execute --inplace docs/examples/simulated_experiment.ipynb
+
+# redraw the README animation after changing the package (it shows a real run)
+uv run python docs/make_overview_gif.py
+```
+
+### Tests on real screens
+
+Two kinds of tests need data that is too large for the repository and are skipped
+without it:
+
+- `-m equivalence`: CytoDxRx reproduces the corrections of the pccma and cardiac
+  fibrosis pipelines from their saved data.
+- `-m large_data`: CytoDxRx on real screens, checking what it corrects and what
+  it leaves alone: the cardiac fibrosis screen (44 plates) and validation plates
+  (5 plates), and the public CPJUMP1 pilot (2 plates, downloaded once into
+  `~/.cache/cytodxrx`). `tests/large_data.py` says where each dataset comes from.
+
+```bash
+export CYTODXRX_LARGE_DATA=1   # allow downloading the public datasets
+export CYTODXRX_CARDIAC_DIR=/path/to/cardiac_fibrosis_rescue_screen_profiling
+export CYTODXRX_CARDIAC_VALIDATION_PROFILES=/path/to/bulk_feature_selected.parquet
+export CYTODXRX_PCCMA_DIR=/path/to/pccma_repo1_screen_image_profiling
+uv run pytest -m "large_data or equivalence"
 ```
 
 ## Conventions
@@ -36,7 +62,7 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html
   A fault that survives means a missing test.
 - Make all technical documentation brief, simple, and true.
 - Production code has accurate type hints and numpy-style docstrings that describe every parameter and return value.
-  The API reference is generated from the docstrings, one page per module, so a new module needs no docs edit.
+  The API reference (`docs/python-api.md`) is generated from the docstrings; add a new module there.
 - Tables follow [pycytominer](https://github.com/cytomining/pycytominer) conventions: metadata columns start with `Metadata_`, and features keep their CellProfiler names.
 - The numerical decisions are rule-based and recorded.
   Nothing in the package depends on a language model.

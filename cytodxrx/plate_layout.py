@@ -67,6 +67,30 @@ def find_plate_layouts(
     return pd.DataFrame(plate_layout_rows, columns=[PLATE, plate_layout_column])
 
 
+def first_plate_of_each_layout(
+    experiment_design: pd.DataFrame,
+) -> pd.Series:
+    """Return one plate per plate layout, with its layout number.
+
+    Plates of one layout hold the same thing in every well, so one plate stands
+    for its layout wherever only the design matters.
+
+    Parameters
+    ----------
+    experiment_design : pandas.DataFrame
+        One row per well of every plate, as built by
+        `cytodxrx.design.build_experiment_design`.
+
+    Returns
+    -------
+    pandas.Series
+        The layout number, indexed by the first plate of each layout.
+    """
+    layout_by_plate = find_plate_layouts(experiment_design).set_index(PLATE)
+    first_plates = layout_by_plate.drop_duplicates("Metadata_Plate_Layout")
+    return first_plates["Metadata_Plate_Layout"]
+
+
 def count_compound_replicates(
     experiment_design: pd.DataFrame,
     well_count_column: str = "Metadata_Well_Count",

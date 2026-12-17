@@ -194,39 +194,47 @@ def test_an_explicit_role_column_decides() -> None:
     assert list(design[ROLE]) == ["empty", "control"]
 
 
-def test_barcode_table_problems_are_errors() -> None:
-    platemap = {"m": _platemap([("A01", None, None)])}
-    with pytest.raises(DesignError, match="more than once"):
-        build_experiment_design(
-            _barcodes(("P1", "m"), ("P1", "m")), platemap, (1, 2), BARCODES, PLAIN
-        )
-    with pytest.raises(DesignError, match="not given"):
-        build_experiment_design(
-            _barcodes(("P1", "other")), platemap, (1, 2), BARCODES, PLAIN
-        )
-    with pytest.raises(DesignError, match="blank"):
-        build_experiment_design(
-            _barcodes(("P1", "")), platemap, (1, 2), BARCODES, PLAIN
-        )
-    with pytest.raises(DesignError, match="has no column"):
-        build_experiment_design(
-            _barcodes(("P1", "m")), platemap, (1, 2), BarcodeColumns("x", "map"), PLAIN
-        )
-    with pytest.raises(DesignError, match="has no column"):
-        build_experiment_design(
-            _barcodes(("P1", "m")),
-            platemap,
-            (1, 2),
+@pytest.mark.parametrize(
+    ("barcode_pairs", "barcode_columns", "platemap_columns", "message"),
+    [
+        ([("P1", "m"), ("P1", "m")], BARCODES, PLAIN, "more than once"),
+        ([("P1", "other")], BARCODES, PLAIN, "not given"),
+        ([("P1", "")], BARCODES, PLAIN, "blank"),
+        (
+            [("P1", "m")],
+            BarcodeColumns("x", "map"),
+            PLAIN,
+            "the barcode table has no column",
+        ),
+        (
+            [("P1", "m")],
             BARCODES,
             PlatemapColumns("nope", "compound"),
-        )
-
-
-def test_a_missing_platemap_file_is_an_error(tmp_path: Path) -> None:
-    (tmp_path / "barcode.csv").write_text("plate,map\nP1,absent\n")
-    with pytest.raises(DesignError, match="no platemap file 'absent'"):
-        read_experiment_design(
-            tmp_path / "barcode.csv", tmp_path, PLATE_384, BARCODES, PLAIN
+            "platemap 'm' has no column",
+        ),
+    ],
+    ids=[
+        "repeated plate",
+        "unknown platemap",
+        "blank platemap",
+        "barcode column",
+        "platemap column",
+    ],
+)
+def test_problems_with_the_inputs_name_what_is_wrong(
+    barcode_pairs: list[tuple[str, str]],
+    barcode_columns: BarcodeColumns,
+    platemap_columns: PlatemapColumns,
+    message: str,
+) -> None:
+    platemaps = {"m": _platemap([("A01", None, None)])}
+    with pytest.raises(DesignError, match=message):
+        build_experiment_design(
+            _barcodes(*barcode_pairs),
+            platemaps,
+            (1, 2),
+            barcode_columns,
+            platemap_columns,
         )
 
 
@@ -291,20 +299,6 @@ def test_identifiers_that_look_like_numbers_stay_text(tmp_path: Path) -> None:
     assert set(design[PLATEMAP]) == {"007"}
     assert list(design[COMPOUND].dropna()) == ["0042"]
     assert list(design[SOLVENT].dropna()) == ["1.0"]
-
-
-def test_errors_say_which_table_or_platemap_they_are_about() -> None:
-    barcodes = _barcodes(("P1", "m"))
-    with pytest.raises(DesignError, match="the barcode table has no column"):
-        build_experiment_design(barcodes, {}, (1, 2), BarcodeColumns("x", "map"), PLAIN)
-    with pytest.raises(DesignError, match="platemap 'm' has no column"):
-        build_experiment_design(
-            barcodes,
-            {"m": _platemap([])},
-            (1, 2),
-            BARCODES,
-            PlatemapColumns("nope", "compound"),
-        )
 
 
 def test_a_missing_platemap_file_names_both_spellings(tmp_path: Path) -> None:
