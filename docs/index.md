@@ -17,6 +17,7 @@ concepts
 artifacts
 corrections
 statistics
+benchmark
 plan-file
 single-cells
 ```
