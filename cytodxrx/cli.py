@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from cytodxrx import __version__
-from cytodxrx.atomic_files import staging_path
+from cytodxrx.atomic_files import staging_folder
 from cytodxrx.discover import discover_corrections
 from cytodxrx.experiment_file import read_experiment_file
 from cytodxrx.inspect_design import (
@@ -66,7 +66,9 @@ def _apply(arguments: argparse.Namespace) -> int:
     """Run ``cytodxrx apply``: write the corrected profiles and their provenance.
 
     Both are staged and then published together (`publish_with_provenance`), so
-    a provenance file never sits beside output it does not describe.
+    a provenance file never sits beside output it does not describe, as long as
+    one apply at a time writes to that output. The output is staged under its
+    own name, so pandas picks the compression of ``.csv.gz`` from it.
     """
     output = Path(arguments.output)
     inputs = [Path(path) for path in arguments.profiles]
@@ -77,8 +79,7 @@ def _apply(arguments: argparse.Namespace) -> int:
     )
     if stream:
         check_output_is_not_input(inputs[0], output)
-    staged = staging_path(output)
-    try:
+    with staging_folder(output) as staged:
         if stream:
             provenance = apply_correction_plan_to_parquet(
                 arguments.correction_plan, inputs[0], staged
@@ -93,8 +94,6 @@ def _apply(arguments: argparse.Namespace) -> int:
                 corrected.to_csv(staged, index=False)
             provenance["rows"] = len(corrected)
         provenance_path = publish_with_provenance(staged, provenance, output)
-    finally:
-        staged.unlink(missing_ok=True)
     applied = [entry["technical_artifact"] for entry in provenance["applied"]]
     sys.stdout.write(
         f"applied {', '.join(applied) or 'no correction'} "

@@ -14,7 +14,9 @@ A run writes its tables to a folder of its own and stages the report, the
 inspection and the plan; only when all are written does it move them into
 place, the plan last. A run that stops early leaves the previous plan, its
 tables and its report as they were. A complete run deletes the tables of
-earlier runs.
+earlier runs. A run holds a lock on the folder (``.cytodxrx-discover.lock``)
+from start to end, so a second run into the same folder stops at once instead
+of deleting the tables of the first.
 
 A correction is applied before the next one is fitted, and proposed in the plan,
 when its test finds the artifact and the design can separate it from biology.
@@ -31,7 +33,7 @@ from pathlib import Path
 import pandas as pd
 
 from cytodxrx import __version__
-from cytodxrx.atomic_files import staging_path
+from cytodxrx.atomic_files import exclusive_lock, staging_path
 from cytodxrx.correction import Evidence
 from cytodxrx.correction_pipeline import CorrectionRun, found, run_corrections
 from cytodxrx.correction_registry import CORRECTION_ORDER
@@ -47,7 +49,9 @@ from cytodxrx.inspect_design import (
 )
 from cytodxrx.plan.correction_plan import (
     CorrectionPlan,
+    CorrectionPlanError,
     PlanEntry,
+    read_correction_plan,
     write_correction_plan,
 )
 from cytodxrx.profiles_io import read_profiles
@@ -69,6 +73,8 @@ CELL_COUNT_ASSUMPTIONS = {
 _RUN_ID_PATTERN = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{8}")
 """A run identifier: the UTC time the run started and 8 random hex digits."""
 TABLE_FOLDER = "corrections"
+LOCK_FILE = ".cytodxrx-discover.lock"
+PLAN_FILE = "correction_plan.yaml"
 
 
 @dataclass
@@ -155,6 +161,14 @@ def _delete_other_runs(output_dir: Path, run_id: str) -> None:
             shutil.rmtree(folder)
 
 
+def _published_run_id(output_dir: Path) -> str | None:
+    """Return the run_id of the plan in ``output_dir``; None if there is none."""
+    try:
+        return read_correction_plan(output_dir / PLAN_FILE).run_id
+    except (OSError, CorrectionPlanError):
+        return None
+
+
 def _relative(path: Path, start: Path) -> str:
     """Return ``path`` relative to ``start`` if possible, else absolute."""
     try:
@@ -192,6 +206,8 @@ def discover_corrections(
     ------
     ValueError
         If an artifact in ``include`` or ``exclude`` is unknown.
+    cytodxrx.atomic_files.FolderInUseError
+        If another discover run is writing to ``output_dir``.
     """
     unknown = sorted((set(include) | set(exclude)) - set(CORRECTION_ORDER))
     if unknown:
@@ -201,17 +217,19 @@ def discover_corrections(
         raise ValueError(msg)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    run_id = _new_run_id()
-    run_tables = output_dir / TABLE_FOLDER / run_id
-    try:
-        result = _discover(
-            experiment_file, output_dir, run_id, include=include, exclude=exclude
-        )
-    except BaseException:
-        # an unfinished run leaves nothing of its own behind
-        shutil.rmtree(run_tables, ignore_errors=True)
-        raise
-    _delete_other_runs(output_dir, run_id)
+    with exclusive_lock(output_dir / LOCK_FILE, f"the folder {output_dir}"):
+        run_id = _new_run_id()
+        try:
+            result = _discover(
+                experiment_file, output_dir, run_id, include=include, exclude=exclude
+            )
+        except BaseException:
+            # a run whose plan was not published leaves nothing of its own
+            # behind; one whose plan was keeps its tables
+            if _published_run_id(output_dir) != run_id:
+                shutil.rmtree(output_dir / TABLE_FOLDER / run_id, ignore_errors=True)
+            raise
+        _delete_other_runs(output_dir, run_id)
     return result
 
 
@@ -323,7 +341,7 @@ def _discover(
         for name, write in (
             ("report.html", lambda path: write_report(result, path)),
             ("inspection.json", lambda path: write_inspection(inspection, path)),
-            ("correction_plan.yaml", lambda path: write_correction_plan(plan, path)),
+            (PLAN_FILE, lambda path: write_correction_plan(plan, path)),
         ):
             staged[name] = staging_path(output_dir / name)
             write(staged[name])

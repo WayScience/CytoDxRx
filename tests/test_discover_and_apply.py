@@ -15,6 +15,7 @@ import yaml
 
 import cytodxrx.discover
 import cytodxrx.plan.apply
+from cytodxrx.atomic_files import FolderInUseError, exclusive_lock
 from cytodxrx.cli import main
 from cytodxrx.correction_registry import CORRECTION_ORDER
 from cytodxrx.discover import discover_corrections
@@ -119,6 +120,48 @@ def test_an_interrupted_rerun_leaves_the_previous_run_as_it_was(
         entry.technical_artifact for entry in plan.approved()
     ]
     assert provenance["run_id"] == plan.run_id
+
+
+def test_a_run_interrupted_after_publishing_its_plan_keeps_its_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    experiment = write_simulated_experiment(
+        tmp_path, PlantedArtifacts(tilt=0.5), seed=2
+    )
+    out = tmp_path / "out"
+    replace = os.replace
+
+    def interrupt_after_the_plan(source: object, target: object) -> None:
+        replace(source, target)
+        if Path(target).name == "correction_plan.yaml":
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, "replace", interrupt_after_the_plan)
+    with pytest.raises(KeyboardInterrupt):
+        discover_corrections(read_experiment_file(experiment), out)
+    monkeypatch.undo()
+
+    _approve_proposed(out / "correction_plan.yaml")
+    plan = read_correction_plan(out / "correction_plan.yaml")
+    assert plan.approved()
+    _, provenance = apply_correction_plan(
+        out / "correction_plan.yaml", pd.read_parquet(tmp_path / "profiles.parquet")
+    )
+    assert provenance["run_id"] == plan.run_id
+
+
+def test_a_second_run_into_a_folder_in_use_stops(tmp_path: Path) -> None:
+    experiment = write_simulated_experiment(
+        tmp_path, PlantedArtifacts(tilt=0.5), seed=2
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    with (
+        exclusive_lock(out / ".cytodxrx-discover.lock", "another run"),
+        pytest.raises(FolderInUseError, match="in use"),
+    ):
+        discover_corrections(read_experiment_file(experiment), out)
+    assert [p.name for p in out.iterdir()] == [".cytodxrx-discover.lock"]
 
 
 def test_a_complete_rerun_replaces_the_previous_run(tmp_path: Path) -> None:
@@ -423,6 +466,29 @@ def test_the_command_line_runs_discover_and_apply(
     assert list(corrected.columns) == list(original.columns)
     assert not np.allclose(corrected["f00"], original["f00"])
     assert (tmp_path / "corrected.csv.provenance.json").exists()
+
+
+@pytest.mark.parametrize("name", ["corrected.csv", "corrected.csv.gz"])
+def test_apply_writes_the_output_its_name_asks_for(
+    discovered: Path, tmp_path: Path, name: str
+) -> None:
+    # pandas picks the compression from the name, and a rerun keeps the
+    # permissions that were given to the output and its provenance
+    output = tmp_path / name
+    sidecar = Path(f"{output}.provenance.json")
+    plan_path = discovered / "out" / "correction_plan.yaml"
+    command = ["apply", str(plan_path), str(discovered / "profiles.parquet")]
+    assert main([*command, "--output", str(output)]) == 0
+    output.chmod(0o640)
+    sidecar.chmod(0o604)
+    assert main([*command, "--output", str(output)]) == 0
+    assert (output.read_bytes()[:2] == b"\x1f\x8b") == name.endswith(".gz")
+    pd.testing.assert_frame_equal(
+        pd.read_csv(output), pd.read_parquet(discovered / "profiles.parquet")
+    )
+    assert output.stat().st_mode & 0o777 == 0o640
+    assert sidecar.stat().st_mode & 0o777 == 0o604
+    assert sorted(p.name for p in tmp_path.iterdir()) == [name, sidecar.name]
 
 
 def _fail_on_dumps(*args: object, **kwargs: object) -> str:

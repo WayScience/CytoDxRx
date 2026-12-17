@@ -50,6 +50,8 @@ Approve a plan only from the report with the same `run_id`.
 A run writes its tables to its own folder and stages the report, the inspection and the plan.
 Only when all are written does it move them into place, the plan last, and delete the tables of earlier runs.
 A run that stops early leaves the previous plan, its tables and its report as they were.
+A run holds a lock on the folder (`.cytodxrx-discover.lock`) from start to end, so a second run into the same folder stops at once instead of deleting the first run's tables.
+Files that are replaced keep their permissions.
 
 ## Rules
 
@@ -65,7 +67,8 @@ A run that stops early leaves the previous plan, its tables and its report as th
 - The correction plan records the version of CytoDxRx that wrote it, and `apply` writes a provenance file next to its output with the plan's checksum, its `run_id` and the tables it applied.
   `apply` reads the plan and each table once, so what it applies and the checksums it records are of the same bytes.
 - `cytodxrx apply` stages the output and its provenance, removes the old provenance file, then moves the output and the provenance into place.
-  A provenance file therefore always describes the output beside it; an interrupted `apply` can leave an output without one, never with another run's.
+  While one `apply` at a time writes to an output, its provenance file always describes it; an interrupted `apply` can leave an output without one, never with another run's.
+  Two `apply` runs writing the same output at once are not supported.
 
 ## Versions
 

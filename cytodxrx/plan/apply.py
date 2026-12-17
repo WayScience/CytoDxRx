@@ -256,6 +256,8 @@ def publish_with_provenance(
     output is moved into place, and the provenance is moved next to it. If this
     stops part way, the result is the old output and its provenance, or an
     output without provenance, never an output beside the provenance of another.
+    This holds while one process at a time publishes to ``output_path``.
+    An output that is replaced keeps its permissions.
 
     Parameters
     ----------
@@ -274,6 +276,8 @@ def publish_with_provenance(
     output_path = Path(output_path)
     target = provenance_path(output_path)
     staged_provenance = staging_path(target)
+    if output_path.exists():
+        Path(staged_output).chmod(output_path.stat().st_mode & 0o7777)
     try:
         staged_provenance.write_text(
             json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
