@@ -242,6 +242,92 @@ def test_an_interior_offset_of_the_shared_controls_is_removed() -> None:
     assert shift == pytest.approx([-3.0, -3.0, 0.0, 0.0, 0.0, 0.0])
 
 
+def test_the_interior_offset_is_matched_plate_by_plate() -> None:
+    # Two replicate plates of one layout that differ in level and spread. Each has
+    # outer DMSO in column 2, and interior DMSO and a compound in column 6. Plate
+    # P has no offset (outer and interior DMSO at 50 and 51); plate Q's outer DMSO
+    # (60, 65) is 20 above its interior DMSO (40, 45). Matched within each plate,
+    # P stays and Q's outer DMSO moves by -20. Pooled over the layout, the outer
+    # wells 50, 51, 60, 65 would be mapped onto 40, 45, 50, 51: P's would move by
+    # -10 and -6, and Q's by -10 and -14.
+    plate = ["P"] * 5 + ["Q"] * 5
+    role = ["control"] * 4 + ["compound"]
+    context = _context(plate, role * 2, [2, 2, 6, 6, 6] * 2)
+    values = np.array([[50.0, 51.0, 50.0, 51.0, 0.0, 60.0, 65.0, 40.0, 45.0, 0.0]]).T
+    shift = ControlInteriorMatching().fit(values, context).shift[:, 0]
+    assert shift == pytest.approx([0, 0, 0, 0, 0, -20, -20, 0, 0, 0])
+
+
+def test_without_an_offset_the_noise_of_few_interior_controls_is_shrunk() -> None:
+    # Eight plates of pure noise, as in the simulation: sixteen outer DMSO wells
+    # in column 2, eight interior DMSO wells and a compound in column 6, each
+    # plate at its own level and scale. Each plate's own median difference is
+    # noise of about 0.5 of its scale. Shrunk toward the
+    # other plates, whose differences vary about as much as their noise
+    # explains, the outer wells move by much less. Over 20 experiments, the
+    # median ratio of the shift to the plate's own difference is below 0.6
+    # (shrinkage does not remove it all: the plate-to-plate variance, estimated
+    # from few wells, is often above 0).
+    plates, roles, columns = [], [], []
+    for plate in range(8):
+        plates += [f"P{plate}"] * 25
+        roles += ["control"] * 24 + ["compound"]
+        columns += [2] * 16 + [6] * 9
+    context = _context(plates, roles, columns)
+    outer = np.array(columns) == 2
+    interior = ~outer & context.is_control
+    plate_number = np.array([int(p[1:]) for p in plates])
+    level, scale = 10.0 * plate_number, 1.0 + plate_number / 4
+    ratios = []
+    for seed in range(20):
+        noise = np.random.default_rng(seed).normal(size=len(plates))
+        values = (level + scale * noise)[:, None]
+        shift = ControlInteriorMatching().fit(values, context).shift[:, 0] / scale
+        own = [
+            np.median(noise[outer & (context.plate == p)])
+            - np.median(noise[interior & (context.plate == p)])
+            for p in dict.fromkeys(plates)
+        ]
+        ratios.append(np.abs(shift[outer]).mean() / np.abs(own).mean())
+    assert np.median(ratios) < 0.6
+
+
+def test_a_plate_without_enough_interior_controls_is_left_with_a_note() -> None:
+    # Plate P has two interior DMSO wells; plate Q only one, so Q's outer wells
+    # cannot be matched and are left as they are.
+    plate = ["P"] * 5 + ["Q"] * 4
+    role = ["control"] * 4 + ["compound"] + ["control"] * 3 + ["compound"]
+    column = [2, 2, 6, 6, 6, 2, 2, 6, 6]
+    context = _context(plate, role, column)
+    values = np.array([[3.0, 4.0, 0.0, 1.0, 50.0, 3.0, 4.0, 0.0, 50.0]]).T
+    fitted = ControlInteriorMatching().fit(values, context)
+    assert fitted.shift[:, 0] == pytest.approx([-3, -3, 0, 0, 0, 0, 0, 0, 0])
+    assert any("plate Q" in note for note in fitted.notes)
+
+
+def test_detection_uses_only_the_groups_the_fit_corrects() -> None:
+    # Plate P has eight outer and eight interior DMSO wells that agree (noise).
+    # Plates Q0 to Q3 each have eight outer DMSO wells 50 above their single
+    # interior DMSO well: too few interior wells to fit, so they are left as
+    # they are, and they must not make the test find an offset either.
+    rng = np.random.default_rng(0)
+    plates, roles, columns = ["P"] * 17, ["control"] * 16 + ["compound"], []
+    columns += [2] * 8 + [6] * 9
+    values = list(rng.normal(size=17))
+    for q in range(4):
+        plates += [f"Q{q}"] * 10
+        roles += ["control"] * 9 + ["compound"]
+        columns += [2] * 8 + [6] * 2
+        values += [*(50 + rng.normal(size=8)), 0.0, 0.0]
+    context = _context(plates, roles, columns)
+    values = np.array(values)[:, None]
+    correction = ControlInteriorMatching()
+    assert not found(correction.detect(values, context))
+    fitted = correction.fit(values, context)
+    assert (fitted.shift[np.array(plates) != "P"] == 0).all()
+    assert sum("plate Q" in note for note in fitted.notes) == 4
+
+
 def test_without_shared_controls_the_interior_offset_is_not_fitted() -> None:
     context = _context(
         ["P"] * 6, ["control", "control"] + ["compound"] * 4, [2, 2, 5, 5, 6, 6]

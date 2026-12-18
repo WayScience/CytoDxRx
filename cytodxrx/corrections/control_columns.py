@@ -15,16 +15,28 @@ apart the same way.
 **Control-to-interior offset** (``control_interior_offset``).
 The columns outside the compound columns (usually the control columns at the
 edges) can differ from the interior of the plate.
-Within each plate layout, the wells of such a column are mapped, keeping their
-ranks, onto a reference from the interior:
+The outer wells are compared with a reference from the interior:
 
-- ``reference="controls"`` (the default): the same control on the same kind of
-  cells, in the compound columns. The same biology sits in both places, so the
-  difference is technical; this is the comparison that makes the correction
-  identifiable by design.
-- ``reference="compounds"``: the layout's compound wells, as the pccma
-  neuroblastoma pipeline did. This assumes that most compounds have no effect,
-  so the compound wells stand in for controls; a design grade does not cover it.
+- ``reference="controls"`` (the default): plate by plate, the same control on
+  the same kind of cells in the plate's compound columns. The same biology sits
+  in both places, so the difference is technical; this is the comparison that
+  makes the correction identifiable by design. Each plate's offset (difference
+  of medians, in units of the plate's control spread) is shrunk toward the
+  offsets of the experiment's other plates by empirical Bayes, and the outer
+  wells move by minus it: a constant per plate, control, kind and feature.
+  Without a real offset each plate gets about the others' mean, so the noise
+  of a few interior controls moves it much less; an offset shared by the plates
+  is kept, and a plate-specific one (such as the half of one column's offset
+  that the control-column alignment leaves in all of a plate's controls) as
+  far as the evidence supports. The pull is toward all plates, not a layout's,
+  because a layout often has only two plates and nothing is shrunk with fewer
+  than two others. A plate with fewer than two outer or reference wells is
+  left as it is, with a note.
+- ``reference="compounds"``: layout by layout, each outer column mapped,
+  keeping ranks, onto the layout's compound wells, as the pccma neuroblastoma
+  pipeline did. This assumes that most compounds have no
+  effect, so the compound wells stand in for controls; a design grade does not
+  cover it.
 
 The two are the steps E3a and E3 of the pccma pipeline. They work in original
 units.
@@ -40,8 +52,17 @@ from cytodxrx.correction import (
 )
 from cytodxrx.correction_registry import register_correction
 from cytodxrx.corrections.quantile_matching import match_to_reference
-from cytodxrx.decision_rules import MIN_WELLS_PER_GROUP
+from cytodxrx.decision_rules import (
+    MAD_TO_STANDARD_DEVIATION,
+    MIN_WELLS_PER_GROUP,
+    SCALE_EPSILON,
+)
 from cytodxrx.permutation_tests import between_group_share_test
+from cytodxrx.position_map import shrink_amplitude
+
+MEDIAN_STANDARD_ERROR_FACTOR = 1.2533
+"""The standard error of the median of normal values over that of the mean,
+``sqrt(pi / 2)``."""
 
 
 def _control_wells_in_control_columns(context: CorrectionContext) -> np.ndarray:
@@ -186,9 +207,9 @@ class ControlInteriorMatching(Correction):
         ----------
         reference : str, optional
             ``controls`` (default): the same control on the same kind of cells
-            in the compound columns. ``compounds``: the layout's compound wells,
-            as the pccma pipeline did; this assumes most compounds have no
-            effect.
+            in the compound columns of the same plate. ``compounds``: the
+            layout's compound wells, as the pccma pipeline did; this assumes
+            most compounds have no effect.
 
         Raises
         ------
@@ -200,42 +221,77 @@ class ControlInteriorMatching(Correction):
             raise ValueError(msg)
         self.reference = reference
 
+    def _unit(self) -> str:
+        """Name the unit within which outer and interior wells are compared."""
+        return "plate" if self.reference == "controls" else "plate layout"
+
     def _pairs(self, context: CorrectionContext) -> list[tuple[np.ndarray, np.ndarray]]:
         """Pair each group of outer wells with its interior reference wells.
 
-        With ``controls``, a group is the outer wells of one plate layout, column,
-        control and kind of cells, and its reference the wells of the same
-        control and kind in the layout's compound columns. With ``compounds``, a
-        group is an outer column of a layout, and its reference the layout's
-        compound wells. Groups without reference wells are left out.
+        With ``controls``, a group is the outer wells of one plate, control and
+        kind of cells (all outer columns together, as the control-column
+        alignment has lined them up), and its reference the wells of the same
+        control and kind in the plate's compound columns. With ``compounds``, a
+        group is an outer column of a plate layout, and its reference the
+        layout's compound wells. Groups without reference wells are left out.
         """
         outer = _outer_wells(context)
-        if self.reference == "compounds":
-            interior = context.is_compound
-            identity = np.full(context.n_wells, "", dtype=object)
-        else:
-            interior = context.is_control & np.isin(
-                context.column, context.compound_columns
-            )
-            identity = context.within_kind(context.compound)
         pairs = []
-        for layout in dict.fromkeys(context.plate_layout[outer]):
-            in_layout = context.plate_layout == layout
-            for column in sorted(set(context.column[outer & in_layout])):
-                in_column = outer & in_layout & (context.column == column)
-                for label in dict.fromkeys(identity[in_column]):
-                    rows = np.where(in_column & (identity == label))[0]
-                    reference = np.where(interior & in_layout & (identity == label))[0]
+        if self.reference == "compounds":
+            for layout in dict.fromkeys(context.plate_layout[outer]):
+                in_layout = context.plate_layout == layout
+                reference = np.where(context.is_compound & in_layout)[0]
+                for column in sorted(set(context.column[outer & in_layout])):
+                    rows = np.where(outer & in_layout & (context.column == column))[0]
                     if len(reference):
                         pairs.append((rows, reference))
+            return pairs
+        interior = context.is_control & np.isin(
+            context.column, context.compound_columns
+        )
+        identity = context.within_kind(context.compound)
+        for plate in dict.fromkeys(context.plate[outer]):
+            on_plate = context.plate == plate
+            for label in dict.fromkeys(identity[outer & on_plate]):
+                rows = np.where(outer & on_plate & (identity == label))[0]
+                reference = np.where(interior & on_plate & (identity == label))[0]
+                if len(reference):
+                    pairs.append((rows, reference))
         return pairs
+
+    def _eligible_pairs(
+        self, context: CorrectionContext
+    ) -> tuple[list[tuple[np.ndarray, np.ndarray]], list[str]]:
+        """Return the groups that are tested and fitted, and notes on the others.
+
+        With ``controls``, a group with fewer than `MIN_WELLS_PER_GROUP` outer or
+        reference wells is neither tested nor corrected; detection and fit use
+        this one rule. With ``compounds``, every group takes part (the fit
+        raises on one that is too small).
+        """
+        pairs = self._pairs(context)
+        if self.reference == "compounds":
+            return pairs, []
+        eligible, notes = [], []
+        for rows, reference in pairs:
+            if min(len(rows), len(reference)) < MIN_WELLS_PER_GROUP:
+                notes.append(
+                    f"plate {context.plate[rows[0]]}: {len(rows)} outer and "
+                    f"{len(reference)} interior wells of one control and kind; need "
+                    f"at least {MIN_WELLS_PER_GROUP} of each, so they were left as "
+                    "they are"
+                )
+            else:
+                eligible.append((rows, reference))
+        return eligible, notes
 
     def detect(self, values: np.ndarray, context: CorrectionContext) -> Evidence:
         """Test whether the outer columns differ from the interior compound wells.
 
-        The statistic is the share of the within-layout variance that lies
-        between the outer wells and the interior compound wells, averaged over
-        features; the two labels are shuffled within each plate layout.
+        The statistic is the share of the variance within blocks that lies
+        between the outer wells and their interior reference, averaged over
+        features; the two labels are shuffled within each block: plate, control
+        and kind of cells with ``controls``, plate layout with ``compounds``.
 
         Parameters
         ----------
@@ -249,10 +305,13 @@ class ControlInteriorMatching(Correction):
         cytodxrx.correction.Evidence
             The permutation test, or untested without outer or compound wells.
         """
-        pairs = self._pairs(context)
+        pairs, _ = self._eligible_pairs(context)
         if not pairs:
             return Evidence.untested(
                 "no outer wells with interior reference wells of the same biology"
+                if self.reference == "compounds"
+                else f"no plate has at least {MIN_WELLS_PER_GROUP} outer and "
+                f"{MIN_WELLS_PER_GROUP} interior wells of one control and kind"
             )
         outer_rows = np.concatenate([rows for rows, _ in pairs])
         reference_rows = np.unique(np.concatenate([ref for _, ref in pairs]))
@@ -261,7 +320,7 @@ class ControlInteriorMatching(Correction):
             np.ones(len(outer_rows), bool), np.zeros(len(reference_rows), bool)
         ]
         block = (
-            context.within_kind(context.plate_layout, context.compound)
+            context.within_kind(context.plate, context.compound)
             if self.reference == "controls"
             else context.plate_layout.astype(str)
         )
@@ -272,12 +331,20 @@ class ControlInteriorMatching(Correction):
             standardized,
             is_outer,
             block[wells],
-            f"share of the within-layout variance that lies between the outer "
-            f"columns and their interior reference ({self.reference})",
+            f"share of the variance within {self._unit()} that lies between the "
+            f"outer columns and their interior reference ({self.reference})",
         )
 
     def fit(self, values: np.ndarray, context: CorrectionContext) -> FittedCorrection:
-        """Map the outer columns onto their interior reference, layout by layout.
+        """Fit the shift of the outer wells from their interior reference.
+
+        With ``controls``, each plate's offset (the median of the outer wells of
+        a control and kind minus that of the reference) is shrunk toward the
+        offsets of the experiment's other plates, and the outer wells move by
+        minus the shrunk offset; see `shrunk_plate_offsets`. A plate whose group
+        has fewer than two outer or reference wells is left as it is, with a
+        note. With ``compounds``, each outer column of a layout is mapped,
+        keeping ranks, onto the layout's compound wells.
 
         Parameters
         ----------
@@ -295,8 +362,9 @@ class ControlInteriorMatching(Correction):
         ------
         ValueError
             When no outer well has an interior reference (with ``controls``: no
-            control wells among the compounds of the same control and kind), or a
-            group has fewer than two outer or reference wells.
+            control wells among the compounds of the same control and kind);
+            with ``controls``, when no plate has two outer and two reference
+            wells; with ``compounds``, when any group has fewer.
         """
         pairs = self._pairs(context)
         if not pairs:
@@ -307,27 +375,146 @@ class ControlInteriorMatching(Correction):
                 else "no compound wells to match the outer columns to"
             )
             raise ValueError(what)
-        shift = np.zeros_like(values)
-        for rows, reference in pairs:
-            if min(len(rows), len(reference)) < MIN_WELLS_PER_GROUP:
+        if self.reference == "controls":
+            eligible, notes = self._eligible_pairs(context)
+            if not eligible:
                 msg = (
-                    f"{len(rows)} outer and {len(reference)} reference wells; need "
-                    f"at least {MIN_WELLS_PER_GROUP} of each"
+                    f"no plate has at least {MIN_WELLS_PER_GROUP} outer and "
+                    f"{MIN_WELLS_PER_GROUP} interior wells of one control and kind"
                 )
                 raise ValueError(msg)
-            shift[rows] = (
-                match_to_reference(values[rows], np.sort(values[reference], axis=0))
-                - values[rows]
-            )
+            shift = _shift_by_shrunk_offsets(values, context, eligible)
+        else:
+            shift, notes = _match_onto_compounds(values, pairs), []
         n_left = int(_outer_wells(context).sum()) - sum(len(rows) for rows, _ in pairs)
-        notes = (
-            [
+        if n_left:
+            notes.append(
                 f"{n_left} outer wells have no interior reference and were left "
                 "as they are"
-            ]
-            if n_left
-            else []
-        )
+            )
         return FittedCorrection(
             shift, np.ones(values.shape[1], dtype=bool), notes=notes
         )
+
+
+def _robust_spread(values: np.ndarray) -> np.ndarray:
+    """Return 1.4826 times the MAD of each column, at least `SCALE_EPSILON`."""
+    mad = np.median(np.abs(values - np.median(values, axis=0)), axis=0)
+    return np.maximum(MAD_TO_STANDARD_DEVIATION * mad, SCALE_EPSILON)
+
+
+def plate_offset(
+    outer: np.ndarray, reference: np.ndarray, plate_scale: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Estimate one plate's control-to-interior offset and its standard error.
+
+    Parameters
+    ----------
+    outer : numpy.ndarray
+        The outer wells of one control and kind of cells, by features.
+    reference : numpy.ndarray
+        The same control and kind among the plate's compound columns.
+    plate_scale : numpy.ndarray
+        1.4826 times the MAD of all the plate's control wells, per feature.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        Per feature, in units of ``plate_scale``: the offset
+        ``median(outer) - median(reference)``, and its standard error
+        ``1.2533 * sqrt(s_o ** 2 / n_o + s_r ** 2 / n_r)``, with ``s`` 1.4826
+        times the MAD of each set (the standard error of a median of normal
+        values is 1.2533 times that of a mean).
+    """
+    offset = np.median(outer, axis=0) - np.median(reference, axis=0)
+    error = MEDIAN_STANDARD_ERROR_FACTOR * np.sqrt(
+        _robust_spread(outer) ** 2 / len(outer)
+        + _robust_spread(reference) ** 2 / len(reference)
+    )
+    return offset / plate_scale, error / plate_scale
+
+
+def shrunk_plate_offsets(offsets: np.ndarray, errors: np.ndarray) -> np.ndarray:
+    """Shrink each plate's offset toward the other plates' (empirical Bayes).
+
+    Feature by feature, `cytodxrx.position_map.shrink_amplitude` pulls each
+    plate's offset toward the weighted mean of the other plates, as far as the
+    plate-to-plate variance left after sampling error allows. With no real
+    offset that variance is about 0 and every plate gets the common mean; an
+    offset shared by the plates is kept; a plate-specific offset is kept as far
+    as the evidence supports. The pull is toward all plates of the experiment
+    with the same control and kind of cells, not toward a plate layout's
+    plates: a layout often has only two, and with fewer than two other plates
+    nothing is shrunk.
+
+    Parameters
+    ----------
+    offsets : numpy.ndarray
+        Plates by features, from `plate_offset`.
+    errors : numpy.ndarray
+        Their standard errors.
+
+    Returns
+    -------
+    numpy.ndarray
+        The shrunk offsets, plates by features.
+    """
+    shrunk = np.empty_like(offsets)
+    for feature in range(offsets.shape[1]):
+        estimates = {
+            plate: (offsets[plate, feature], errors[plate, feature])
+            for plate in range(offsets.shape[0])
+        }
+        for plate in range(offsets.shape[0]):
+            shrunk[plate, feature] = shrink_amplitude(estimates, plate)
+    return shrunk
+
+
+def _shift_by_shrunk_offsets(
+    values: np.ndarray,
+    context: CorrectionContext,
+    pairs: list[tuple[np.ndarray, np.ndarray]],
+) -> np.ndarray:
+    """Move each plate's outer wells by minus its shrunk offset.
+
+    One offset is fitted per plate, control, kind of cells and feature, and the
+    plates of one control and kind are shrunk together.
+    """
+    identity = context.within_kind(context.compound)
+    shift = np.zeros_like(values)
+    by_label: dict[int, list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]]
+    by_label = {}
+    for rows, reference in pairs:
+        plate = context.plate[rows[0]]
+        scale = _robust_spread(values[(context.plate == plate) & context.is_control])
+        offset, error = plate_offset(values[rows], values[reference], scale)
+        by_label.setdefault(int(identity[rows[0]]), []).append(
+            (rows, offset, error, scale)
+        )
+    for groups in by_label.values():
+        shrunk = shrunk_plate_offsets(
+            np.array([offset for _, offset, _, _ in groups]),
+            np.array([error for _, _, error, _ in groups]),
+        )
+        for (rows, _, _, scale), plate_shrunk in zip(groups, shrunk, strict=True):
+            shift[rows] = -plate_shrunk * scale
+    return shift
+
+
+def _match_onto_compounds(
+    values: np.ndarray, pairs: list[tuple[np.ndarray, np.ndarray]]
+) -> np.ndarray:
+    """Map each outer column of a layout onto the layout's compound wells."""
+    shift = np.zeros_like(values)
+    for rows, reference in pairs:
+        if min(len(rows), len(reference)) < MIN_WELLS_PER_GROUP:
+            msg = (
+                f"{len(rows)} outer and {len(reference)} reference wells; need "
+                f"at least {MIN_WELLS_PER_GROUP} of each"
+            )
+            raise ValueError(msg)
+        shift[rows] = (
+            match_to_reference(values[rows], np.sort(values[reference], axis=0))
+            - values[rows]
+        )
+    return shift

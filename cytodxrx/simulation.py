@@ -179,7 +179,10 @@ class SimulatedProfiles:
     truth : dict of str to numpy.ndarray
         The planted map (``row_level``, ``column_level``), layout amplitudes
         (``amplitude`` by layout number), cell-count slopes (``slope``) and plate
-        scales (``plate_scale``, plates by features).
+        scales (``plate_scale``, plates by features); and, wells by features in
+        the rows of ``profiles`` and in plate-scaled units, the effect of each
+        well's compound (``compound_effect``, 0 for inactive compounds and
+        controls) and the sum of the planted artifacts (``artifact``).
     """
 
     profiles: pd.DataFrame
@@ -187,17 +190,22 @@ class SimulatedProfiles:
     truth: dict[str, np.ndarray] = field(default_factory=dict)
 
 
-def simulate_profiles(
+def simulate_profiles(  # noqa: PLR0913 - three keyword-only options of the hits
     experiment: Experiment,
     planted: PlantedArtifacts | None = None,
     n_features: int = 30,
     seed: int = 0,
+    *,
+    active_fraction: float = 0.2,
+    effect_size: float = 2.0,
+    effect_mean: float = 0.0,
 ) -> SimulatedProfiles:
     """Draw well-level profiles and plant technical artifacts.
 
     Every feature of a well is, in plate-scaled units, noise with standard
-    deviation 1, plus the effect of its compound (a fifth of the compounds are
-    active, with effects of standard deviation 2), plus the planted artifacts.
+    deviation 1, plus the effect of its compound (by default a fifth of the
+    compounds are active, with effects of standard deviation 2), plus the planted
+    artifacts.
     Each plate then gets its own center and scale, so the values are in original
     units.
 
@@ -211,6 +219,15 @@ def simulate_profiles(
         The number of features.
     seed : int, optional
         The seed of the random draws.
+    active_fraction : float, optional
+        The chance that a compound is active (the hit rate).
+    effect_size : float, optional
+        The standard deviation of an active compound's effect on each feature.
+    effect_mean : float, optional
+        The mean of an active compound's effect on each feature; above 0, the
+        hits share a direction, as inhibitors in a screen do.
+        The random draws do not depend on the artifact sizes, so the same seed
+        gives the same noise and compound effects with or without artifacts.
 
     Returns
     -------
@@ -233,10 +250,18 @@ def simulate_profiles(
     )
 
     values = rng.normal(size=(n_wells, n_features))
+    compound_effect = np.zeros((n_wells, n_features))
+    # only compound wells get an effect: a control listed by name (such as DMSO)
+    # stays at 0, like a control without one
     compounds = wells["Metadata_Compound"].fillna("").to_numpy()
+    compounds[(wells[ROLE] != Role.COMPOUND.value).to_numpy()] = ""
     for compound in pd.unique(compounds[compounds != ""]):
-        if rng.random() < 0.2:  # noqa: PLR2004 - a fifth of the compounds are active
-            values[compounds == compound] += rng.normal(scale=2.0, size=n_features)
+        if rng.random() < active_fraction:
+            compound_effect[compounds == compound] = rng.normal(
+                effect_mean, effect_size, size=n_features
+            )
+    values += compound_effect
+    clean = values.copy()
 
     row_level = rng.normal(scale=planted.tilt, size=(fmt.n_rows, n_features))
     column_level = rng.normal(scale=planted.tilt, size=(fmt.n_columns, n_features))
@@ -256,9 +281,11 @@ def simulate_profiles(
         values[(plates == plate) & is_control & (columns == control_columns[-1])] += (
             offset
         )
-    outer = ~wells["Metadata_Compound"].notna().to_numpy() & ~np.isin(
-        columns, sorted(set(columns[~is_control]))
-    )
+    # the outer wells: in use (every well here is) and in a column that holds no
+    # compound well, as `cytodxrx.corrections.control_columns` picks them; by
+    # role and position, not by name, so a control listed as DMSO is outer too
+    is_compound = (wells[ROLE] == Role.COMPOUND.value).to_numpy()
+    outer = ~np.isin(columns, sorted(set(columns[is_compound])))
     values[outer] += rng.normal(scale=planted.control_interior_offset, size=n_features)
 
     log_count = rng.normal(np.log(500), 0.25, size=n_wells)
@@ -269,6 +296,7 @@ def simulate_profiles(
     plate_center = rng.normal(scale=5.0, size=(len(unique_plates), n_features))
     plate_scale = rng.uniform(0.5, 2.0, size=(len(unique_plates), n_features))
     plate_index = np.array([unique_plates.index(plate) for plate in plates])
+    artifact = values - clean
     values = values * plate_scale[plate_index] + plate_center[plate_index]
 
     features = [f"f{k:02d}" for k in range(n_features)]
@@ -285,6 +313,8 @@ def simulate_profiles(
             "amplitude": np.array([amplitude[layout] for layout in unique_layouts]),
             "slope": slope,
             "plate_scale": plate_scale,
+            "compound_effect": compound_effect,
+            "artifact": artifact,
         },
     )
 

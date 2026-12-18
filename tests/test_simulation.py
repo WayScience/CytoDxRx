@@ -10,10 +10,14 @@ import pytest
 
 from cytodxrx.correction_pipeline import found, run_corrections
 from cytodxrx.decision_rules import SIGNIFICANCE_LEVEL
+from cytodxrx.design import BarcodeColumns, PlatemapColumns, build_experiment_design
+from cytodxrx.experiment import Experiment
+from cytodxrx.plate import PlateFormat
 from cytodxrx.simulation import (
     PlantedArtifacts,
     simulate_experiment,
     simulate_profiles,
+    simulated_platemaps,
 )
 
 ALL = ["control_column_offset", "control_interior_offset", "cell_count", "tilt"]
@@ -188,3 +192,49 @@ def test_technical_mode_adjusts_by_position_not_by_a_well_s_own_count() -> None:
     technical_change = np.linalg.norm(after - before)
     observed_change = np.linalg.norm(observed_after - observed_before)
     assert technical_change < 0.1 * observed_change
+
+
+def _experiment_with_named_controls() -> Experiment:
+    """The default simulated design, with every control listed as DMSO."""
+    barcodes, platemaps = simulated_platemaps(interior_controls=8)
+    for platemap in platemaps.values():
+        platemap["compound"] = platemap["compound"].fillna("DMSO")
+    design = build_experiment_design(
+        barcodes,
+        platemaps,
+        PlateFormat(8, 12),
+        BarcodeColumns("plate", "map"),
+        PlatemapColumns(
+            "well", "compound", solvent="solvent", control_values=("DMSO",)
+        ),
+    )
+    return Experiment(plate_format=PlateFormat(8, 12), design=design)
+
+
+def _in_use(experiment: Experiment):
+    design = experiment.design
+    return design[design["Metadata_Role"] != "empty"].reset_index(drop=True)
+
+
+def test_controls_listed_by_name_get_no_compound_effect() -> None:
+    # Platemaps that list the vehicle as a treatment ("DMSO" in the compound
+    # column) mark controls by that name; with every compound active, the
+    # controls must still have no compound effect.
+    experiment = _experiment_with_named_controls()
+    simulated = simulate_profiles(experiment, active_fraction=1.0, effect_mean=1.0)
+    is_control = (_in_use(experiment)["Metadata_Role"] == "control").to_numpy()
+    assert is_control.any()
+    assert (simulated.truth["compound_effect"][is_control] == 0).all()
+    assert (simulated.truth["compound_effect"][~is_control] != 0).all()
+
+
+def test_controls_listed_by_name_get_the_interior_offset() -> None:
+    # The planted control-to-interior offset goes to every well in the columns
+    # without compounds (2 and 11), whether its control is listed as DMSO or
+    # not, and to no other well.
+    experiment = _experiment_with_named_controls()
+    planted = PlantedArtifacts(control_interior_offset=2.0)
+    artifact = simulate_profiles(experiment, planted).truth["artifact"]
+    outer = _in_use(experiment)["Metadata_Column"].isin([2, 11]).to_numpy()
+    assert (artifact[outer] != 0).all()
+    assert (artifact[~outer] == 0).all()
