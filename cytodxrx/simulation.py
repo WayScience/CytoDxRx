@@ -281,9 +281,11 @@ def simulate_profiles(  # noqa: PLR0913 - three keyword-only options of the hits
         values[(plates == plate) & is_control & (columns == control_columns[-1])] += (
             offset
         )
-    outer = ~wells["Metadata_Compound"].notna().to_numpy() & ~np.isin(
-        columns, sorted(set(columns[~is_control]))
-    )
+    # the outer wells: in use (every well here is) and in a column that holds no
+    # compound well, as `cytodxrx.corrections.control_columns` picks them; by
+    # role and position, not by name, so a control listed as DMSO is outer too
+    is_compound = (wells[ROLE] == Role.COMPOUND.value).to_numpy()
+    outer = ~np.isin(columns, sorted(set(columns[is_compound])))
     values[outer] += rng.normal(scale=planted.control_interior_offset, size=n_features)
 
     log_count = rng.normal(np.log(500), 0.25, size=n_wells)
