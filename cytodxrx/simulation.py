@@ -253,7 +253,7 @@ def simulate_profiles(  # noqa: PLR0913 - three keyword-only options of the hits
     compound_effect = np.zeros((n_wells, n_features))
     # only compound wells get an effect: a control listed by name (such as DMSO)
     # stays at 0, like a control without one
-    compounds = wells["Metadata_Compound"].fillna("").to_numpy()
+    compounds = wells["Metadata_Compound"].fillna("").to_numpy(dtype=object, copy=True)
     compounds[(wells[ROLE] != Role.COMPOUND.value).to_numpy()] = ""
     for compound in pd.unique(compounds[compounds != ""]):
         if rng.random() < active_fraction:

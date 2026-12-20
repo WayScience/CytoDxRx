@@ -238,3 +238,14 @@ def test_controls_listed_by_name_get_the_interior_offset() -> None:
     outer = _in_use(experiment)["Metadata_Column"].isin([2, 11]).to_numpy()
     assert (artifact[outer] != 0).all()
     assert (artifact[~outer] == 0).all()
+
+
+def test_profiles_are_drawn_for_an_object_dtype_compound_column() -> None:
+    # A platemap read without pandas' string dtype gives an object column, whose
+    # array pandas 3 hands out read-only; drawing the compound effects must not
+    # write into it.
+    experiment = simulate_experiment()
+    design = experiment.design
+    design["Metadata_Compound"] = design["Metadata_Compound"].astype(object)
+    simulated = simulate_profiles(experiment, active_fraction=1.0)
+    assert simulated.truth["compound_effect"].any()
