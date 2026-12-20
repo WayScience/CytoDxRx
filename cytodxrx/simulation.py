@@ -190,7 +190,7 @@ class SimulatedProfiles:
     truth: dict[str, np.ndarray] = field(default_factory=dict)
 
 
-def simulate_profiles(  # noqa: PLR0913 - three keyword-only options of the hits
+def simulate_profiles(  # noqa: PLR0913, PLR0915 - keyword-only options of the draws
     experiment: Experiment,
     planted: PlantedArtifacts | None = None,
     n_features: int = 30,
@@ -199,6 +199,11 @@ def simulate_profiles(  # noqa: PLR0913 - three keyword-only options of the hits
     active_fraction: float = 0.2,
     effect_size: float = 2.0,
     effect_mean: float = 0.0,
+    compound_noise: float = 1.0,
+    noise_growth: float = 0.0,
+    log_count_sd: float = 0.25,
+    plate_scale_sd: float | None = None,
+    drift: float = 0.0,
 ) -> SimulatedProfiles:
     """Draw well-level profiles and plant technical artifacts.
 
@@ -226,8 +231,30 @@ def simulate_profiles(  # noqa: PLR0913 - three keyword-only options of the hits
     effect_mean : float, optional
         The mean of an active compound's effect on each feature; above 0, the
         hits share a direction, as inhibitors in a screen do.
-        The random draws do not depend on the artifact sizes, so the same seed
-        gives the same noise and compound effects with or without artifacts.
+    compound_noise : float, optional
+        The standard deviation of the noise of compound wells, in units of the
+        noise of control wells.
+    noise_growth : float, optional
+        How the noise of a compound well grows with its compound's effect: its
+        variance is multiplied by ``1 + noise_growth * effect**2``, feature by
+        feature.
+    log_count_sd : float, optional
+        The standard deviation of the natural log of the wells' cell counts.
+    plate_scale_sd : float, optional
+        The standard deviation of the natural log of each plate's scale; by
+        default the scales are uniform between 0.5 and 2.
+    drift : float, optional
+        The standard deviation of a linear trend of each plate and feature along
+        the order in which the wells are imaged (row by row, turning at the end
+        of each row), from one end of the plate to the other, in units of the
+        well noise. It is not one of the corrected artifacts: it is left in
+        ``artifact`` to show what the corrections do with it.
+
+    Notes
+    -----
+    The random draws do not depend on the artifact sizes or on the noise
+    options, so the same seed gives the same noise and compound effects with or
+    without artifacts; the drift is drawn from a generator of its own.
 
     Returns
     -------
@@ -260,7 +287,12 @@ def simulate_profiles(  # noqa: PLR0913 - three keyword-only options of the hits
             compound_effect[compounds == compound] = rng.normal(
                 effect_mean, effect_size, size=n_features
             )
-    values += compound_effect
+    is_compound_well = (wells[ROLE] == Role.COMPOUND.value).to_numpy()
+    noise_scale = np.ones((n_wells, n_features))
+    noise_scale[is_compound_well] = compound_noise * np.sqrt(
+        1 + noise_growth * compound_effect[is_compound_well] ** 2
+    )
+    values = values * noise_scale + compound_effect
     clean = values.copy()
 
     row_level = rng.normal(scale=planted.tilt, size=(fmt.n_rows, n_features))
@@ -288,14 +320,22 @@ def simulate_profiles(  # noqa: PLR0913 - three keyword-only options of the hits
     outer = ~np.isin(columns, sorted(set(columns[is_compound])))
     values[outer] += rng.normal(scale=planted.control_interior_offset, size=n_features)
 
-    log_count = rng.normal(np.log(500), 0.25, size=n_wells)
+    log_count = rng.normal(np.log(500), log_count_sd, size=n_wells)
     slope = rng.normal(scale=planted.cell_count, size=n_features)
     values += np.outer(log_count - log_count.mean(), slope)
 
     unique_plates = list(pd.unique(plates))
     plate_center = rng.normal(scale=5.0, size=(len(unique_plates), n_features))
-    plate_scale = rng.uniform(0.5, 2.0, size=(len(unique_plates), n_features))
+    plate_scale = (
+        rng.uniform(0.5, 2.0, size=(len(unique_plates), n_features))
+        if plate_scale_sd is None
+        else np.exp(
+            rng.normal(scale=plate_scale_sd, size=(len(unique_plates), n_features))
+        )
+    )
     plate_index = np.array([unique_plates.index(plate) for plate in plates])
+    if drift:
+        values += _drift(rows, columns, plate_index, fmt, drift, n_features, seed)
     artifact = values - clean
     values = values * plate_scale[plate_index] + plate_center[plate_index]
 
@@ -317,6 +357,42 @@ def simulate_profiles(  # noqa: PLR0913 - three keyword-only options of the hits
             "artifact": artifact,
         },
     )
+
+
+def imaging_order(rows: np.ndarray, columns: np.ndarray, n_columns: int) -> np.ndarray:
+    """Return where each well comes in a row-by-row, turning imaging order.
+
+    Parameters
+    ----------
+    rows, columns : numpy.ndarray
+        The 0-based row and column of each well.
+    n_columns : int
+        The number of columns of the plate.
+
+    Returns
+    -------
+    numpy.ndarray
+        0 for the first well imaged, ``n_rows * n_columns - 1`` for the last:
+        even rows left to right, odd rows right to left.
+    """
+    along = np.where(rows % 2 == 0, columns, n_columns - 1 - columns)
+    return rows * n_columns + along
+
+
+def _drift(  # noqa: PLR0913, PLR0917 - the positions and the size of the drift
+    rows: np.ndarray,
+    columns: np.ndarray,
+    plate_index: np.ndarray,
+    fmt: PlateFormat,
+    size: float,
+    n_features: int,
+    seed: int,
+) -> np.ndarray:
+    """Draw a linear trend along the imaging order of each plate and feature."""
+    rng = np.random.default_rng([seed, 1])
+    order = imaging_order(rows, columns, fmt.n_columns) / (fmt.n_wells - 1) - 0.5
+    slopes = rng.normal(scale=size, size=(plate_index.max() + 1, n_features))
+    return order[:, None] * slopes[plate_index]
 
 
 def write_simulated_experiment(

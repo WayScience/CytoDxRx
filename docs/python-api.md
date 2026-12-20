@@ -142,6 +142,13 @@ The command line (`cytodxrx inspect`, `discover`, `apply`) calls these functions
    :members:
 ```
 
+## Calibration
+
+```{eval-rst}
+.. automodule:: cytodxrx.calibration
+   :members:
+```
+
 ## Benchmark
 
 ```{eval-rst}
