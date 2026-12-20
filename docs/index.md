@@ -20,6 +20,7 @@ artifacts
 corrections
 statistics
 benchmark
+calibration
 plan-file
 single-cells
 ```
