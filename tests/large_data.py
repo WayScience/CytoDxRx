@@ -21,6 +21,8 @@ cache folder, as an experiment file that `cytodxrx.experiment_file` can read.
     repository (platemaps, and the screen's ``well_medians.parquet``);
   - ``CYTODXRX_CARDIAC_VALIDATION_PROFILES``: the validation plates' uncorrected
     ``bulk_feature_selected.parquet``.
+- **pccma neuroblastoma screens** (CHP-134 and SK-N-AS): the per-plate well
+  profiles and platemaps of the pccma repository, ``CYTODXRX_PCCMA_DIR``.
 
 The cache folder is ``CYTODXRX_DATA_DIR``, by default ``~/.cache/cytodxrx``.
 """
@@ -31,8 +33,18 @@ import os
 import urllib.request
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import yaml
+
+from cytodxrx.design import (
+    BarcodeColumns,
+    PlatemapColumns,
+    build_experiment_design,
+    read_platemaps,
+)
+from cytodxrx.experiment import Experiment
+from cytodxrx.plate import PLATE_384
 
 LARGE_DATA = os.environ.get("CYTODXRX_LARGE_DATA") == "1"
 DATA_DIR = Path(
@@ -41,6 +53,7 @@ DATA_DIR = Path(
 # resolved now: the experiment files written below sit in a temporary folder, and
 # a relative path in them would be read against that folder
 CARDIAC_DIR = Path(os.environ.get("CYTODXRX_CARDIAC_DIR", "/nonexistent")).resolve()
+PCCMA_DIR = Path(os.environ.get("CYTODXRX_PCCMA_DIR", "/nonexistent")).resolve()
 VALIDATION_PROFILES = Path(
     os.environ.get("CYTODXRX_CARDIAC_VALIDATION_PROFILES", "/nonexistent")
 ).resolve()
@@ -177,6 +190,26 @@ def cpjump1_experiment() -> Path:
     platemap = _cpjump1_platemap(folder)
     profiles = _cpjump1_profiles(CPJUMP1_PLATES)
     return _write_cpjump1_experiment(folder, CPJUMP1_PLATES, platemap, profiles)
+
+
+def cpjump1_a549_experiment(folder: Path) -> Path:
+    """Write the experiment file of the four CPJUMP1 A549 compound plates.
+
+    Parameters
+    ----------
+    folder : pathlib.Path
+        Where to write the dataset.
+
+    Returns
+    -------
+    pathlib.Path
+        The experiment file of BR00117015, BR00117016, BR00117017 and
+        BR00117019, every well as downloaded.
+    """
+    plates = tuple(CPJUMP1_RECOVERY_DIGESTS)
+    platemap = _cpjump1_platemap(folder)
+    profiles = _cpjump1_profiles(plates, CPJUMP1_RECOVERY_DIGESTS)
+    return _write_cpjump1_experiment(folder, plates, platemap, profiles)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -353,3 +386,74 @@ def cardiac_screen_experiment(folder: Path) -> Path:
             "biology_columns": ["cell_type"],
         },
     )
+
+
+PCCMA_BARCODE_COLUMNS = {
+    "CHP-134": BarcodeColumns("Plate Barcode", "File Name"),
+    "SK-N-AS": BarcodeColumns("Plate_Barcode", "File_Name"),
+}
+
+
+def pccma_key(table: pd.DataFrame) -> pd.MultiIndex:
+    """Key a pccma table on plate and well, with spaces in plates as underscores."""
+    plates = table["Metadata_Plate"].astype(str).str.replace(" ", "_", regex=False)
+    return pd.MultiIndex.from_arrays([plates, table["Metadata_Well"]])
+
+
+def pccma_screen(screen: str) -> tuple[pd.DataFrame, Experiment, list[str]] | None:
+    """Read a pccma screen's well profiles and design, as pccma prepared them.
+
+    pccma replaced spaces in plate names by underscores and dropped empty wells
+    before correcting; so does this.
+
+    Parameters
+    ----------
+    screen : str
+        ``CHP-134`` or ``SK-N-AS``.
+
+    Returns
+    -------
+    tuple of pandas.DataFrame, cytodxrx.experiment.Experiment and list of str
+        The wells (with ``Metadata_Cell_Count``), the design and the finite
+        features; None without the screen's data.
+    """
+    root = PCCMA_DIR / f"{screen}_repo1_screen"
+    metadata = root / "0.download_data" / "metadata"
+    bulk = root / "3.process_features" / "data" / "bulk_profiles"
+    final = PCCMA_DIR / "final_bulk_profiles" / screen
+    paths = sorted(bulk.glob("*_bulk_aggregated.parquet"))
+    if not paths or not final.is_dir():
+        return None
+
+    wells = pd.concat([pd.read_parquet(path) for path in paths], ignore_index=True)
+    wells["Metadata_Plate"] = wells["Metadata_Plate"].str.replace(" ", "_", regex=False)
+    wells = wells[
+        wells["Metadata_Batch_Id"].notna() | wells["Metadata_Solvent"].notna()
+    ]
+    wells = wells.reset_index(drop=True)
+    features = [c for c in wells.columns if not c.startswith("Metadata_")]
+    finite = np.isfinite(wells[features].to_numpy(float)).all(axis=0)
+    features = [f for f, keep in zip(features, finite, strict=True) if keep]
+    counts = pd.read_csv(final / f"{screen}_repo1_screen_well_cell_counts.csv")
+    counts = counts.drop_duplicates(["Metadata_Plate", "Metadata_Well"]).set_index(
+        pccma_key(counts)
+    )
+    wells["Metadata_Cell_Count"] = (
+        counts["n_cells"].reindex(pccma_key(wells)).to_numpy()
+    )
+
+    barcode_columns = PCCMA_BARCODE_COLUMNS[screen]
+    barcodes, platemaps = read_platemaps(
+        metadata / "barcode_platemap.csv", metadata, barcode_columns
+    )
+    barcodes[barcode_columns.plate] = barcodes[barcode_columns.plate].str.replace(
+        " ", "_"
+    )
+    design = build_experiment_design(
+        barcodes,
+        platemaps,
+        384,
+        barcode_columns,
+        PlatemapColumns("Well_Position", "Batch_Id", solvent="Solvent"),
+    )
+    return wells, Experiment(PLATE_384, design), features
