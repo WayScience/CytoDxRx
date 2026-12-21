@@ -282,11 +282,11 @@ def test_the_provenance_records_the_plan_that_was_applied(
     assert approved
     read_table = cytodxrx.plan.apply.read_correction_table
 
-    def read_while_edited(*args: object) -> pd.DataFrame:
+    def read_while_edited(*args: object, **kwargs: object) -> pd.DataFrame:
         plan_path.write_text(
             plan_path.read_text().replace("status: approved", "status: rejected")
         )
-        return read_table(*args)
+        return read_table(*args, **kwargs)
 
     monkeypatch.setattr(cytodxrx.plan.apply, "read_correction_table", read_while_edited)
     provenance = apply(plan_path, discovered / "profiles.parquet", tmp_path)

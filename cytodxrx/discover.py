@@ -252,7 +252,7 @@ def _discover(
         table = None
         if result.shift is not None:
             path = run_tables / f"{name}.parquet"
-            checksum = write_correction_table(run.correction_table(name), path)
+            checksum = write_correction_table(run.correction_table(name, run_id), path)
             relative = path.relative_to(run_dir)
             table = {
                 "path": relative.as_posix(),

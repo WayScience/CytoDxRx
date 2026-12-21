@@ -23,6 +23,7 @@ benchmark
 calibration
 design
 plan-file
+correction-tables
 single-cells
 ```
 

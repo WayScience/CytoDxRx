@@ -133,8 +133,11 @@ def test_corrections_run_in_order_with_scaled_units(
     )
     # h is left out of every correction, and its missing value comes back missing
     assert np.isnan(run.corrected_values[5, 2])
-    table = run.correction_table("control_column_offset")
-    assert list(table.columns) == ["Metadata_Plate", "Metadata_Well", "f", "g"]
+    table = run.correction_table("control_column_offset", run_id="run-1")
+    assert list(table.columns[-2:]) == ["f", "g"]
+    assert set(table["Metadata_cytodxrx_technical_artifact"]) == {
+        "control_column_offset"
+    }
 
 
 def test_the_caller_can_force_a_correction(

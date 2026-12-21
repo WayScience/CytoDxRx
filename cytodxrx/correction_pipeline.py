@@ -132,18 +132,20 @@ class CorrectionRun:
                 return result
         raise KeyError(technical_artifact)
 
-    def correction_table(self, technical_artifact: str) -> pd.DataFrame:
+    def correction_table(self, technical_artifact: str, run_id: str) -> pd.DataFrame:
         """Return the correction table of one artifact.
 
         Parameters
         ----------
         technical_artifact : str
             The artifact.
+        run_id : str
+            The discover run, written in the table.
 
         Returns
         -------
         pandas.DataFrame
-            Keyed on plate and well; see `cytodxrx.correction_table`.
+            In the standard format of `cytodxrx.correction_table`.
 
         Raises
         ------
@@ -160,6 +162,8 @@ class CorrectionRun:
             result.shift,
             self.features,
             result.corrected_features,
+            run_id=run_id,
+            technical_artifact=technical_artifact,
         )
 
 
