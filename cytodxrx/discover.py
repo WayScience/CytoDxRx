@@ -20,6 +20,8 @@ deleted. Old runs are kept until a person deletes them.
 
 A correction is applied before the next one is fitted, and proposed in the plan,
 when its test finds the artifact and the design can separate it from biology.
+After the last correction, every test runs again on the corrected values, and
+pairs of wells are compared before and after, for the report's checks.
 """
 
 import os
@@ -50,6 +52,7 @@ from cytodxrx.plan.correction_plan import (
     write_correction_plan,
 )
 from cytodxrx.profiles_io import read_profiles
+from cytodxrx.replicate_check import replicate_check
 from cytodxrx.report import write_report
 
 CELL_COUNT_ASSUMPTIONS = {
@@ -86,6 +89,9 @@ class DiscoveryResult:
     run_dir : pathlib.Path
         The run's own folder, ``<output_dir>/<run_id>``, where the files were
         written.
+    replicates : pandas.DataFrame
+        How alike pairs of compound wells are before and after the applied
+        corrections; see `cytodxrx.replicate_check.replicate_check`.
     """
 
     plan: CorrectionPlan
@@ -93,6 +99,7 @@ class DiscoveryResult:
     inspection: dict
     profiles: pd.DataFrame
     run_dir: Path
+    replicates: pd.DataFrame
 
     @property
     def plan_path(self) -> Path:
@@ -243,7 +250,13 @@ def _discover(
         # the corrections compare only wells of one kind of cells, the kinds
         # that inspect graded the design with
         kind_by_well=kinds_of_cells(experiment_file),
+        # every test runs again on the corrected values, for the report
+        check_after=True,
     )
+    original = profiles[features].to_numpy(dtype=float)
+    in_use = run.context.role != "empty"
+    usable = run.finite_features & (original[in_use].std(axis=0) > 0)
+    replicates = replicate_check(original, run.corrected_values, run.context, usable)
 
     entries = []
     for result in run.results:
@@ -300,7 +313,7 @@ def _discover(
         entries=entries,
         run_id=run_id,
     )
-    result = DiscoveryResult(plan, run, inspection, profiles, run_dir)
+    result = DiscoveryResult(plan, run, inspection, profiles, run_dir, replicates)
     # the plan is what a person approves, so it is written last, in one step
     write_report(result, run_dir / "report.html")
     write_inspection(inspection, run_dir / "inspection.json")

@@ -4,7 +4,9 @@ The report is one self-contained HTML file: a table of the entries, the
 limitations that inspect found, and for each artifact its evidence, its notes, its
 parameters and a drawing of its size at every well position.
 Two drawings show how much the wells still differ by position before and after
-the corrections that discover applied.
+the corrections that discover applied, and the checks after correcting show
+every test run again on the corrected values and how alike pairs of wells are
+before and after.
 """
 
 import base64
@@ -21,8 +23,10 @@ import pandas as pd
 # report leaves the caller's plotting backend and open figures alone
 from matplotlib.figure import Figure
 
+from cytodxrx.correction_pipeline import found
 from cytodxrx.group_statistics import center_within_groups
 from cytodxrx.plate import row_label
+from cytodxrx.replicate_check import PAIR_KINDS
 
 if TYPE_CHECKING:
     from cytodxrx.correction_pipeline import ArtifactResult
@@ -32,7 +36,8 @@ if TYPE_CHECKING:
 _STYLE = """
 body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 980px;
        padding: 0 1rem; color: #1f2933; background: #fff; line-height: 1.45; }
-h1 { font-size: 1.6rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid #d9dee5; }
+h1 { font-size: 1.6rem; } h3 { margin-top: 1.4rem; }
+h2 { margin-top: 2.2rem; border-bottom: 1px solid #d9dee5; }
 table { border-collapse: collapse; margin: 0.8rem 0; font-size: 0.92rem; }
 th, td { border: 1px solid #d9dee5; padding: 0.3rem 0.6rem; text-align: left; }
 th { background: #f3f5f8; }
@@ -223,6 +228,97 @@ def _before_and_after(result: "DiscoveryResult", positions: _Positions) -> list[
     ]
 
 
+def _detection_after(result: "DiscoveryResult") -> list[str]:
+    """Return the table of every test before and after the applied corrections."""
+    rows, notes = [], []
+    for artifact in result.run.results:
+        before, after = artifact.evidence, artifact.evidence_after
+        if after is None:
+            continue
+        name = artifact.technical_artifact
+        rows.append(
+            {
+                "technical artifact": name,
+                "applied": "yes" if artifact.applied else "no",
+                "statistic before": before.statistic,
+                "p-value before": before.p_value if before.tested else "not tested",
+                "statistic after": after.statistic,
+                "p-value after": after.p_value if after.tested else "not tested",
+            }
+        )
+        if artifact.applied and found(after):
+            notes.append(
+                f"{name} is still found after its correction: the correction "
+                "did not remove all of it."
+            )
+        elif not found(before) and found(after):
+            notes.append(
+                f"{name} is found only after the other corrections: they may "
+                "have added it, or uncovered it."
+            )
+    if not rows:
+        return []
+    return [
+        "<h3>Tests on the corrected values</h3>",
+        "<p>Every test runs again on the values left by all the applied "
+        "corrections. A correction fitted on these wells removes what its own "
+        "test measures, so a large p-value after an applied correction is "
+        "expected and proves nothing; what matters is a test that still finds "
+        "its artifact after it was corrected, or one that finds an artifact only "
+        "after the other corrections.</p>",
+        _table(pd.DataFrame(rows)),
+        *(f"<p class='note'>{html.escape(note)}</p>" for note in notes),
+    ]
+
+
+def _replicates(replicates: pd.DataFrame) -> list[str]:
+    """Return the table of how alike pairs of wells are before and after."""
+    parts = [
+        "<h3>Do the corrections keep biology?</h3>",
+        "<p>The median correlation of pairs of compound wells, before and after "
+        "the applied corrections. Replicates at other positions share their "
+        "compound and not their position, so corrections that keep biology keep "
+        "them alike. Other compounds at the same position share only the "
+        "position effect, so corrections that remove it bring them towards 0. "
+        "Replicates at the same position share both, so they cannot tell the "
+        "two apart.</p>",
+        _table(replicates),
+    ]
+    by_kind = replicates.set_index("pairs")
+    other_positions = by_kind.loc[PAIR_KINDS[0]]
+    if not other_positions["count"]:
+        parts.append(
+            "<p class='note'>No compound is at two positions, so this design "
+            "cannot show whether the corrections keep biology: what replicates "
+            "lose may be biology or the position effect of their plates. That the "
+            "corrections keep biology rests on the assumption that compounds are "
+            "placed independently of position.</p>"
+        )
+    elif other_positions["median after"] < other_positions["median before"]:
+        parts.append(
+            "<p class='note'>Replicates at other positions are less alike after "
+            "correcting: the corrections may have removed some biology, or a "
+            "position effect that the replicates' positions shared.</p>"
+        )
+    others = by_kind.loc[PAIR_KINDS[2]]
+    if others["count"] and abs(others["median after"]) > abs(others["median before"]):
+        parts.append(
+            "<p class='note'>Other compounds at the same position are further "
+            "from 0 after correcting: the corrections may have over-corrected, "
+            "or added a position effect.</p>"
+        )
+    return parts
+
+
+def _checks_after(result: "DiscoveryResult") -> list[str]:
+    """Return the checks that compare the profiles before and after correcting."""
+    return [
+        "<h2>Checks after correcting</h2>",
+        *_detection_after(result),
+        *_replicates(result.replicates),
+    ]
+
+
 def _limitations(inspection: dict) -> list[str]:
     """Return the limitations of the design that inspect found."""
     limitations = inspection["limitations"]
@@ -310,6 +406,7 @@ def build_report(result: "DiscoveryResult") -> str:
     positions = _positions(result)
     parts = _header(result)
     parts += _before_and_after(result, positions)
+    parts += _checks_after(result)
     parts += _limitations(result.inspection)
     for entry, artifact in zip(result.plan.entries, result.run.results, strict=True):
         parts += _entry(entry, artifact, positions)

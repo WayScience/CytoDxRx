@@ -92,6 +92,9 @@ The command line (`cytodxrx inspect`, `discover`, `apply`) calls these functions
 
 .. automodule:: cytodxrx.report
    :members:
+
+.. automodule:: cytodxrx.replicate_check
+   :members:
 ```
 
 ## Statistics and utilities

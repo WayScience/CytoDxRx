@@ -24,6 +24,11 @@ from cytodxrx.correction import (
 from cytodxrx.correction_pipeline import found, run_corrections
 from cytodxrx.exceptions import ExperimentError
 from cytodxrx.experiment import Experiment
+from cytodxrx.simulation import (
+    PlantedArtifacts,
+    simulate_experiment,
+    simulate_profiles,
+)
 
 DATA = Path(__file__).parent / "data" / "sknas"
 
@@ -151,6 +156,27 @@ def test_the_caller_can_force_a_correction(
         apply_when=lambda name, _evidence: name == "tilt",
     )
     assert run.result("tilt").applied
+    assert run.result("tilt").evidence_after is None
+
+
+def test_a_run_can_test_every_artifact_again_after_correcting() -> None:
+    # A planted tilt and control-column offset are found, corrected, and no
+    # longer found on the corrected values.
+    experiment = simulate_experiment(seed=2)
+    planted = PlantedArtifacts(tilt=1.0, control_column_offset=1.0)
+    simulated = simulate_profiles(experiment, planted, seed=2)
+    run = run_corrections(
+        simulated.profiles,
+        experiment,
+        simulated.features,
+        ["control_column_offset", "tilt"],
+        check_after=True,
+    )
+    for name in ("control_column_offset", "tilt"):
+        result = run.result(name)
+        assert result.applied
+        assert found(result.evidence)
+        assert not found(result.evidence_after)
 
 
 def test_found_needs_a_tested_artifact_below_the_level() -> None:

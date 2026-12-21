@@ -79,6 +79,10 @@ def test_discover_writes_the_plan_tables_and_report(discovered: Path) -> None:
     report = (out / "report.html").read_text()
     assert "<h1>CytoDxRx report</h1>" in report
     assert report.count("data:image/png;base64") >= 3
+    # the checks after correcting: every test again, and pairs of wells
+    assert "<h2>Checks after correcting</h2>" in report
+    assert "Tests on the corrected values" in report
+    assert "other compounds at the same position" in report
     # the report, the plan and the tables are of one run
     assert plan.run_id
     assert f"Run <code>{plan.run_id}</code>" in report

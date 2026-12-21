@@ -15,6 +15,7 @@ import pandas as pd
 
 from cytodxrx.correction import (
     PLATE_SCALED_UNITS,
+    Correction,
     CorrectionContext,
     Evidence,
     build_correction_context,
@@ -67,6 +68,10 @@ class ArtifactResult:
         Small tables that describe the fit.
     notes : list of str
         What a person should know about the fit.
+    evidence_after : cytodxrx.correction.Evidence or None
+        The same test on the values after every applied correction, when the run
+        was asked to check; a check, not a calibrated test, since a correction
+        fitted on the same wells removes what the test looks for.
     """
 
     technical_artifact: str
@@ -77,6 +82,7 @@ class ArtifactResult:
     corrected_features: np.ndarray | None
     parameters: dict[str, pd.DataFrame] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    evidence_after: Evidence | None = None
 
 
 @dataclass
@@ -227,7 +233,7 @@ class _PlateScaledUnits:
         return mask
 
 
-def run_corrections(  # noqa: PLR0913 - four keyword-only options
+def run_corrections(  # noqa: PLR0913 - five keyword-only options
     profiles: pd.DataFrame,
     experiment: Experiment,
     features: list[str],
@@ -237,6 +243,7 @@ def run_corrections(  # noqa: PLR0913 - four keyword-only options
     apply_when: Callable[[str, Evidence], bool] | None = None,
     correction_options: Mapping[str, Mapping[str, object]] | None = None,
     kind_by_well: Mapping[tuple[str, str], str] | None = None,
+    check_after: bool = False,
 ) -> CorrectionRun:
     """Detect and fit corrections in their fixed order.
 
@@ -263,6 +270,9 @@ def run_corrections(  # noqa: PLR0913 - four keyword-only options
         The kind of cells of each well, keyed on platemap name and canonical well
         name, as inspect finds it; the corrections compare only wells of one
         kind. By default every well is of one kind.
+    check_after : bool, optional
+        Whether to run every test again on the values after all the applied
+        corrections, into `ArtifactResult.evidence_after`.
 
     Returns
     -------
@@ -283,19 +293,23 @@ def run_corrections(  # noqa: PLR0913 - four keyword-only options
     scaled_units = _PlateScaledUnits(context, finite_columns)
     applied: list[str] = []
     results: list[ArtifactResult] = []
-    for name in ordered(technical_artifacts):
-        options = (correction_options or {}).get(name, {})
-        correction = correction_class(name)(**options)
-        is_scaled = correction.units == PLATE_SCALED_UNITS
-        if is_scaled:
+    corrections = {}
+
+    def working_values(correction: Correction) -> tuple[np.ndarray, np.ndarray]:
+        """Return the columns a correction uses and the current values it sees."""
+        if correction.units == PLATE_SCALED_UNITS:
             # the scale is fitted once, on the values left by the corrections so
             # far, and shared by every plate-scaled correction
             scaled_units.fit(current)
-            columns = scaled_units.columns
-            work = scaled_units.to_scaled(current)
-        else:
-            columns = finite_columns
-            work = current[:, columns]
+            return scaled_units.columns, scaled_units.to_scaled(current)
+        return finite_columns, current[:, finite_columns]
+
+    for name in ordered(technical_artifacts):
+        options = (correction_options or {}).get(name, {})
+        correction = correction_class(name)(**options)
+        corrections[name] = correction
+        is_scaled = correction.units == PLATE_SCALED_UNITS
+        columns, work = working_values(correction)
         evidence = correction.detect(work, context)
         try:
             fitted = correction.fit(work, context)
@@ -336,6 +350,12 @@ def run_corrections(  # noqa: PLR0913 - four keyword-only options
             # the next correction is tested and fitted on the corrected values
             current = current + full_shift
             applied.append(name)
+    if check_after:
+        for result in results:
+            correction = corrections[result.technical_artifact]
+            result.evidence_after = correction.detect(
+                working_values(correction)[1], context
+            )
     return CorrectionRun(
         context=context,
         features=list(features),
