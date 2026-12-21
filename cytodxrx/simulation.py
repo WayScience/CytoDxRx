@@ -31,13 +31,41 @@ from cytodxrx.experiment import Experiment
 from cytodxrx.plate import PlateFormat, row_index
 from cytodxrx.plate_layout import find_plate_layouts
 
+INTERIOR_PLACEMENTS = ("scattered", "column", "edge_rows")
+"""Where the DMSO wells among the compounds go: at random, filling the middle
+compound column (and the next ones), or along the top and bottom rows."""
 
-def simulated_platemaps(
+
+def _interior_control_wells(
+    plate_format: PlateFormat,
+    compound_columns: list[int],
+    n_controls: int,
+    placement: str,
+) -> set[str]:
+    """Return the wells of a fixed placement of the DMSO wells among compounds."""
+    if placement == "column":
+        middle = len(compound_columns) // 2
+        ordered = compound_columns[middle:] + compound_columns[:middle][::-1]
+        cells = [
+            (row, column) for column in ordered for row in range(plate_format.n_rows)
+        ]
+    else:  # edge_rows: alternate the top and bottom rows, then the next ones in
+        rows = []
+        for depth in range(plate_format.n_rows // 2):
+            rows += [depth, plate_format.n_rows - 1 - depth]
+        cells = [(row, column) for row in rows for column in compound_columns]
+    return {plate_format.name(row, column - 1) for row, column in cells[:n_controls]}
+
+
+def simulated_platemaps(  # noqa: PLR0913 - the plate and the placement of its wells
     plate_format: PlateFormat | None = None,
     n_layouts: int = 4,
     plates_per_layout: int = 2,
     seed: int = 0,
     interior_controls: int = 0,
+    *,
+    control_columns: tuple[int, ...] | None = None,
+    interior_placement: str = "scattered",
 ) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
     """Build the barcode table and platemaps of a simulated experiment.
 
@@ -52,34 +80,66 @@ def simulated_platemaps(
     seed : int, optional
         The seed of the random placement.
     interior_controls : int, optional
-        The number of wells between the control columns, at random positions in
-        each layout, that hold DMSO instead of a compound. These shared controls
-        are what lets the control-to-interior offset be estimated by design.
+        The number of wells among the compounds of each layout that hold DMSO
+        instead of a compound. These shared controls are what lets the
+        control-to-interior offset be estimated by design.
+    control_columns : tuple of int, optional
+        The 1-based columns that hold only DMSO; by default 2 and
+        ``n_columns - 1``. Empty for a plate whose only controls sit among the
+        compounds.
+    interior_placement : str, optional
+        Where the DMSO wells among the compounds go, one of
+        `INTERIOR_PLACEMENTS`: ``scattered`` (default) at random positions in
+        each layout, ``column`` filling the middle compound column, the same in
+        every layout, or ``edge_rows`` along the top and bottom rows.
 
     Returns
     -------
     tuple of pandas.DataFrame and dict of str to pandas.DataFrame
         The barcode table (columns ``plate`` and ``map``) and the platemaps
         (columns ``well``, ``compound`` and ``solvent``), with controls (DMSO) in
-        columns 2 and ``n_columns - 1``, one compound per well in the columns
-        between, and columns 1 and ``n_columns`` empty.
+        the control columns, one compound per well in the other columns between
+        the first and the last, and columns 1 and ``n_columns`` empty.
+
+    Raises
+    ------
+    ValueError
+        For another placement.
     """
+    if interior_placement not in INTERIOR_PLACEMENTS:
+        msg = f"interior_placement must be one of {INTERIOR_PLACEMENTS}"
+        raise ValueError(msg)
     plate_format = plate_format or PlateFormat(8, 12)
     rng = np.random.default_rng(seed)
     n_columns = plate_format.n_columns
-    control_columns = (2, n_columns - 1)
+    if control_columns is None:
+        control_columns = (2, n_columns - 1)
+    compound_columns = [
+        column for column in range(2, n_columns) if column not in control_columns
+    ]
     interior = [
         plate_format.name(row, column - 1)
         for row in range(plate_format.n_rows)
-        for column in range(3, n_columns - 1)
+        for column in compound_columns
     ]
+    fixed = (
+        _interior_control_wells(
+            plate_format, compound_columns, interior_controls, interior_placement
+        )
+        if interior_placement != "scattered"
+        else set()
+    )
     platemaps = {}
     barcode_rows = []
     for layout in range(n_layouts):
         compounds = [
             f"C{layout:02d}-{k:04d}" for k in range(len(interior) - interior_controls)
         ]
-        placed = rng.permutation(compounds + [None] * interior_controls)
+        if fixed:
+            shuffled = iter(rng.permutation(compounds))
+            placed = [None if well in fixed else next(shuffled) for well in interior]
+        else:
+            placed = rng.permutation(compounds + [None] * interior_controls)
         wells = interior + [
             plate_format.name(row, column - 1)
             for row in range(plate_format.n_rows)
@@ -99,12 +159,15 @@ def simulated_platemaps(
     return pd.DataFrame(barcode_rows), platemaps
 
 
-def simulate_experiment(
+def simulate_experiment(  # noqa: PLR0913 - the options of `simulated_platemaps`
     plate_format: PlateFormat | None = None,
     n_layouts: int = 4,
     plates_per_layout: int = 2,
     seed: int = 0,
     interior_controls: int = 0,
+    *,
+    control_columns: tuple[int, ...] | None = None,
+    interior_placement: str = "scattered",
 ) -> Experiment:
     """Build a design with control columns, compound columns and empty edges.
 
@@ -120,6 +183,10 @@ def simulate_experiment(
         The seed of the random placement.
     interior_controls : int, optional
         The number of DMSO wells among the compounds of each layout.
+    control_columns : tuple of int, optional
+        The columns that hold only DMSO; see `simulated_platemaps`.
+    interior_placement : str, optional
+        Where the DMSO wells among the compounds go; see `simulated_platemaps`.
 
     Returns
     -------
@@ -128,7 +195,13 @@ def simulate_experiment(
     """
     plate_format = plate_format or PlateFormat(8, 12)
     barcodes, platemaps = simulated_platemaps(
-        plate_format, n_layouts, plates_per_layout, seed, interior_controls
+        plate_format,
+        n_layouts,
+        plates_per_layout,
+        seed,
+        interior_controls,
+        control_columns=control_columns,
+        interior_placement=interior_placement,
     )
     design = build_experiment_design(
         barcodes,
@@ -307,16 +380,18 @@ def simulate_profiles(  # noqa: PLR0913, PLR0915 - keyword-only options of the d
     values += tilt
 
     is_control = (wells[ROLE] == Role.CONTROL.value).to_numpy()
-    control_columns = sorted(set(columns[is_control]))
+    is_compound = (wells[ROLE] == Role.COMPOUND.value).to_numpy()
+    # the offset goes to the last column that holds only controls; a design
+    # without one has none to offset
+    control_only = sorted(set(columns[is_control]) - set(columns[is_compound]))
     for plate in pd.unique(plates):
         offset = rng.normal(scale=planted.control_column_offset, size=n_features)
-        values[(plates == plate) & is_control & (columns == control_columns[-1])] += (
-            offset
-        )
+        if control_only:
+            in_column = (plates == plate) & is_control & (columns == control_only[-1])
+            values[in_column] += offset
     # the outer wells: in use (every well here is) and in a column that holds no
     # compound well, as `cytodxrx.corrections.control_columns` picks them; by
     # role and position, not by name, so a control listed as DMSO is outer too
-    is_compound = (wells[ROLE] == Role.COMPOUND.value).to_numpy()
     outer = ~np.isin(columns, sorted(set(columns[is_compound])))
     values[outer] += rng.normal(scale=planted.control_interior_offset, size=n_features)
 
