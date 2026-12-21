@@ -91,6 +91,29 @@ class SimulationParameters:
     plate_scale_sd: float
     planted: PlantedArtifacts
 
+    @classmethod
+    def from_row(cls, row: dict[str, float]) -> "SimulationParameters":
+        """Build parameters from a flat row, as `as_row` writes it.
+
+        Parameters
+        ----------
+        row : dict of str to float
+            The parameters and the artifact sizes; other keys are ignored.
+
+        Returns
+        -------
+        SimulationParameters
+            The parameters, with the number of features rounded.
+        """
+        planted = {key: row[key] for key in PlantedArtifacts.__dataclass_fields__}
+        fields = {
+            key: row[key]
+            for key in cls.__dataclass_fields__
+            if key not in {"planted", "n_features"}
+        }
+        n_features = max(round(row["n_features"]), 1)
+        return cls(n_features=n_features, **fields, planted=PlantedArtifacts(**planted))
+
     def as_row(self) -> dict[str, float]:
         """Return the parameters as one flat row, the artifact sizes included."""
         row = asdict(self)
@@ -634,14 +657,6 @@ def fit_profiles(
     return fit_simulation_parameters(profiles[features].to_numpy(dtype=float), run)
 
 
-def _with_values(row: dict[str, float]) -> SimulationParameters:
-    """Build parameters from a flat row, the artifact sizes included."""
-    planted = {key: row[key] for key in PlantedArtifacts.__dataclass_fields__}
-    rest = {key: value for key, value in row.items() if key not in planted}
-    rest["n_features"] = max(round(rest["n_features"]), 1)
-    return SimulationParameters(**rest, planted=PlantedArtifacts(**planted))
-
-
 def calibrate_to_screen(  # noqa: PLR0913 - the screen and two options
     profiles: pd.DataFrame,
     experiment: Experiment,
@@ -695,4 +710,4 @@ def calibrate_to_screen(  # noqa: PLR0913 - the screen and two options
         refit = float(np.mean([r[key] for r in refits]))
         row[key] = max(2 * row[key] - refit, 0.0)
     row["active_fraction"] = min(row["active_fraction"], 1.0)
-    return _with_values(row)
+    return SimulationParameters.from_row(row)

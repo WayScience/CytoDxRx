@@ -149,6 +149,13 @@ The command line (`cytodxrx inspect`, `discover`, `apply`) calls these functions
    :members:
 ```
 
+## Design study
+
+```{eval-rst}
+.. automodule:: cytodxrx.design_study
+   :members:
+```
+
 ## Benchmark
 
 ```{eval-rst}
