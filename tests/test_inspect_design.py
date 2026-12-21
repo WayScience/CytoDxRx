@@ -8,7 +8,9 @@ import pytest
 
 from cytodxrx.cli import main
 from cytodxrx.experiment_file import ExperimentFileError, read_experiment_file
-from cytodxrx.inspect_design import inspect_experiment
+from cytodxrx.inspect_design import check_design_minimums, inspect_experiment
+from cytodxrx.plate import PlateFormat
+from cytodxrx.simulation import simulate_experiment
 
 DATA = Path(__file__).parent / "data"
 
@@ -157,3 +159,25 @@ def test_an_unknown_biology_column_is_an_error(tmp_path: Path) -> None:
     text = CARDIAC_FILE + "biology_columns: [genotype]\n"
     with pytest.raises(ValueError, match="not columns of any platemap"):
         inspect_experiment(read_experiment_file(_write(tmp_path, text)))
+
+
+@pytest.mark.parametrize(
+    ("options", "few_interior", "few_controls"),
+    [
+        ({"interior_controls": 16}, False, False),
+        ({"interior_controls": 4}, True, True),
+        ({"interior_controls": 16, "control_columns": ()}, False, True),
+    ],
+    ids=["the study's base design", "4 interior controls", "no control columns"],
+)
+def test_designs_below_the_study_minimums_are_flagged(
+    options: dict, few_interior: bool, few_controls: bool
+) -> None:
+    # On 384-well plates with two control columns of 16 DMSO wells: 16 among
+    # the compounds of each layout meet both minimums (48 control wells per
+    # plate); 4 meet neither (36 control wells); 16 without control columns
+    # meet the interior one only.
+    design = simulate_experiment(PlateFormat(16, 24), **options).design
+    minimums = check_design_minimums(design)
+    assert {e["below_minimum"] for e in minimums["interior_controls"]} == {few_interior}
+    assert {e["below_minimum"] for e in minimums["control_wells"]} == {few_controls}

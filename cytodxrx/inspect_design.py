@@ -17,7 +17,11 @@ from cytodxrx.compound_placement import (
     check_labels_against_position,
     labels_from_platemaps,
 )
-from cytodxrx.decision_rules import SIGNIFICANCE_LEVEL
+from cytodxrx.decision_rules import (
+    MIN_CONTROL_WELLS_FOR_CELL_COUNT,
+    MIN_INTERIOR_CONTROLS_PER_LAYOUT,
+    SIGNIFICANCE_LEVEL,
+)
 from cytodxrx.design import PLATE, build_experiment_design, read_platemaps
 from cytodxrx.experiment import Experiment
 from cytodxrx.experiment_file import ExperimentFile
@@ -133,6 +137,60 @@ def _records(table: pd.DataFrame) -> list[dict[str, Any]]:
     return json.loads(table.to_json(orient="records"))
 
 
+def check_design_minimums(design: pd.DataFrame) -> dict[str, Any]:
+    """Compare a design's control wells with the minimums of the design study.
+
+    Parameters
+    ----------
+    design : pandas.DataFrame
+        The experiment design, as `cytodxrx.design.build_experiment_design`
+        builds it.
+
+    Returns
+    -------
+    dict
+        ``interior_controls``: for each plate layout, its control wells in
+        columns that hold compounds, and whether they are below
+        `cytodxrx.decision_rules.MIN_INTERIOR_CONTROLS_PER_LAYOUT`;
+        ``control_wells``: for each plate, its control wells, and whether they
+        are below `cytodxrx.decision_rules.MIN_CONTROL_WELLS_FOR_CELL_COUNT`;
+        and the two minimums.
+    """
+    layouts = find_plate_layouts(design).set_index(PLATE)["Metadata_Plate_Layout"]
+    in_use = design[design["Metadata_Role"] != "empty"]
+    compound_columns = set(
+        in_use.loc[in_use["Metadata_Role"] == "compound", "Metadata_Column"]
+    )
+    controls = in_use[in_use["Metadata_Role"] == "control"]
+    interior = controls[controls["Metadata_Column"].isin(compound_columns)]
+    first_plates = layouts.reset_index().drop_duplicates("Metadata_Plate_Layout")
+    per_layout = [
+        {
+            "plate_layout": int(row["Metadata_Plate_Layout"]),
+            "interior_controls": int((interior[PLATE] == row[PLATE]).sum()),
+        }
+        for _, row in first_plates.iterrows()
+    ]
+    for entry in per_layout:
+        entry["below_minimum"] = (
+            entry["interior_controls"] < MIN_INTERIOR_CONTROLS_PER_LAYOUT
+        )
+    per_plate = controls.groupby(PLATE).size().reindex(layouts.index, fill_value=0)
+    return {
+        "min_interior_controls_per_layout": MIN_INTERIOR_CONTROLS_PER_LAYOUT,
+        "min_control_wells_for_cell_count": MIN_CONTROL_WELLS_FOR_CELL_COUNT,
+        "interior_controls": per_layout,
+        "control_wells": [
+            {
+                "plate": str(plate),
+                "control_wells": int(count),
+                "below_minimum": bool(count < MIN_CONTROL_WELLS_FOR_CELL_COUNT),
+            }
+            for plate, count in per_plate.items()
+        ],
+    }
+
+
 def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
     """Inspect the plate design of an experiment.
 
@@ -157,8 +215,9 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
         - ``limitations``: the control wells that differ in a platemap column
           (those columns, ``biology_columns``, divide the wells into kinds, and
           the grades compare only wells of one kind), the plate layouts whose
-          compounds follow their identifier order, and the label test if the
-          experiment file names a label column.
+          compounds follow their identifier order, the label test if the
+          experiment file names a label column, and the design minimums
+          (`check_design_minimums`).
     """
     columns = experiment_file.platemap_columns
     platemaps, experiment = _read_experiment(experiment_file)
@@ -192,6 +251,7 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
             "level_per_test": order_level,
             "plate_layouts": _records(identifier_order),
         },
+        "design_minimums": check_design_minimums(design),
     }
     if experiment_file.label_column is not None:
         labels = labels_from_platemaps(
@@ -293,6 +353,21 @@ def describe_inspection(summary: dict[str, Any]) -> str:
         "control wells differ in: " + (", ".join(sorted(differing)) or "nothing"),
         "plate layouts in identifier order: "
         + (", ".join(str(layout) for layout in following) or "none"),
+    ]
+    minimums = limitations["design_minimums"]
+    few_interior = [
+        str(entry["plate_layout"])
+        for entry in minimums["interior_controls"]
+        if entry["below_minimum"]
+    ]
+    few_controls = [
+        entry["plate"] for entry in minimums["control_wells"] if entry["below_minimum"]
+    ]
+    lines += [
+        f"plate layouts with fewer than {minimums['min_interior_controls_per_layout']}"
+        " controls among the compounds: " + (", ".join(few_interior) or "none"),
+        f"plates with fewer than {minimums['min_control_wells_for_cell_count']}"
+        f" control wells: {len(few_controls)} of {len(minimums['control_wells'])}",
     ]
     if "labels" in limitations:
         label_summary = limitations["labels"]

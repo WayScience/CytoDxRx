@@ -21,6 +21,7 @@ corrections
 statistics
 benchmark
 calibration
+design
 plan-file
 single-cells
 ```
