@@ -89,16 +89,16 @@ from cytodxrx.inspect_design import describe_inspection, inspect_experiment
 print(describe_inspection(inspect_experiment(experiment)))
 
 # 3. Discover: test the profiles for each artifact, fit a correction for each one,
-# and write demo/out/correction_plan.yaml, the correction tables and
-# demo/out/report.html. A correction is proposed only when its test finds the
+# and write the plan, the correction tables and the report into a new folder of
+# this run, demo/out/<run_id>/; running discover again makes another. A correction is proposed only when its test finds the
 # artifact and the design can separate it from biology. Here the tilt is proposed,
 # and so is a control-column offset, which the tilt's column part creates.
 from cytodxrx.discover import discover_corrections
 
 result = discover_corrections(experiment, "demo/out")
 
-# Review: a person reads demo/out/report.html and, in
-# demo/out/correction_plan.yaml, changes "status: proposed" to "status: approved"
+# Review: a person reads the run's report.html and, in its correction_plan.yaml
+# (result.plan_path), changes "status: proposed" to "status: approved"
 # (or "rejected") for each correction. Nothing is applied without this step.
 
 # 4. Apply: add the approved corrections to the profiles. The corrected profiles
@@ -106,17 +106,13 @@ result = discover_corrections(experiment, "demo/out")
 from cytodxrx.plan.apply import apply_correction_plan
 
 # 4a. Well-level profiles, the ones discover was fitted on.
-corrected_wells, provenance = apply_correction_plan(
-    "demo/out/correction_plan.yaml", result.profiles
-)
+corrected_wells, provenance = apply_correction_plan(result.plan_path, result.profiles)
 
 # 4b. Single-cell profiles: the same plan, keyed on Metadata_Plate and
 # Metadata_Well. The simulation has no single cells, so here every well stands in
 # for three cells; each cell gets its well's shift.
 cells = result.profiles.loc[result.profiles.index.repeat(3)]
-corrected_cells, provenance = apply_correction_plan(
-    "demo/out/correction_plan.yaml", cells
-)
+corrected_cells, provenance = apply_correction_plan(result.plan_path, cells)
 ```
 
 The imports are placed at the step that uses them, to show what each step needs; in a script, put them at the top.
@@ -125,12 +121,15 @@ From the command line:
 
 ```bash
 uv run cytodxrx inspect demo/experiment.yaml
+# discover writes into a new folder of its run, demo/out/<run_id>/, and prints
+# the plan's path; run folders sort by time, so the last plan is the newest run
 uv run cytodxrx discover demo/experiment.yaml --output-dir demo/out
-uv run cytodxrx apply demo/out/correction_plan.yaml demo/profiles.parquet --output demo/corrected.parquet
+plan=$(ls demo/out/*/correction_plan.yaml | tail -n 1)
+uv run cytodxrx apply "$plan" demo/profiles.parquet --output demo/corrected.parquet
 
 # single cells: the same command; a parquet file is read and written in batches,
 # so a file larger than memory works
-uv run cytodxrx apply demo/out/correction_plan.yaml cells.parquet --output cells_corrected.parquet
+uv run cytodxrx apply "$plan" cells.parquet --output cells_corrected.parquet
 ```
 
 The [example notebook](docs/examples/simulated_experiment.ipynb) walks through each step.

@@ -1,5 +1,6 @@
 """Tests for correction tables."""
 
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -68,6 +69,32 @@ def test_a_table_round_trips_and_a_changed_file_is_caught(tmp_path: Path) -> Non
     _table().assign(f1=0.0).to_parquet(path, index=False)
     with pytest.raises(ExperimentError, match="has changed"):
         read_correction_table(path, checksum)
+
+
+def test_a_table_replaced_after_its_check_is_not_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Another process replaces the file just after its checksum is taken; the
+    # table returned must be the one that matched the checksum, not the new file.
+    path = tmp_path / "tilt.parquet"
+    checksum = write_correction_table(_table(), path)
+    real_sha256 = hashlib.sha256
+
+    class ReplaceAfterHashing:
+        def __init__(self, *args: object) -> None:
+            self.digest = real_sha256(*args)
+
+        def update(self, data: bytes) -> None:
+            self.digest.update(data)
+
+        def hexdigest(self) -> str:
+            _table().assign(f1=0.0).to_parquet(path, index=False)
+            return self.digest.hexdigest()
+
+    monkeypatch.setattr(hashlib, "sha256", ReplaceAfterHashing)
+    table = read_correction_table(path, checksum)
+    monkeypatch.undo()
+    pd.testing.assert_frame_equal(table, _table())
 
 
 def test_a_table_with_a_repeated_well_is_rejected(tmp_path: Path) -> None:

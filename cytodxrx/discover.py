@@ -1,19 +1,31 @@
 """The discover step: test for each artifact, fit corrections, write a plan.
 
 `discover_corrections` reads the experiment file and the profiles, grades the
-design (as inspect does), runs every correction in order, and writes:
+design (as inspect does), runs every correction in order, and writes into a new
+folder of its own, ``<output_dir>/<run_id>/``:
 
-- ``correction_plan.yaml``: one entry per artifact, for a person to approve;
-- ``corrections/<artifact>.parquet``: the correction table of each fitted artifact;
+- ``corrections/<artifact>.parquet``: the correction table of each fitted
+  artifact;
 - ``inspection.json``: the inspection of the design;
-- ``report.html``: the report a person reads before approving.
+- ``report.html``: the report a person reads before approving;
+- ``correction_plan.yaml``: one entry per artifact, for a person to approve.
+
+Each run has its own ``run_id``: the time it started and a random part, written
+in the plan and shown in the report. A run never replaces or deletes a file
+outside its folder, so a plan a person has edited is kept when discover runs
+again, and two runs into the same output folder do not meet. The plan is
+written last, in one step, so a run folder without a plan is a run that is
+still going or that stopped early; once no discover is running, it can be
+deleted. Old runs are kept until a person deletes them.
 
 A correction is applied before the next one is fitted, and proposed in the plan,
 when its test finds the artifact and the design can separate it from biology.
 """
 
 import os
+import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -53,6 +65,10 @@ CELL_COUNT_ASSUMPTIONS = {
 }
 
 
+TABLE_FOLDER = "corrections"
+PLAN_FILE = "correction_plan.yaml"
+
+
 @dataclass
 class DiscoveryResult:
     """What `discover_corrections` produced.
@@ -67,15 +83,21 @@ class DiscoveryResult:
         The inspection of the design.
     profiles : pandas.DataFrame
         The profiles that were read.
-    output_dir : pathlib.Path
-        Where the files were written.
+    run_dir : pathlib.Path
+        The run's own folder, ``<output_dir>/<run_id>``, where the files were
+        written.
     """
 
     plan: CorrectionPlan
     run: CorrectionRun
     inspection: dict
     profiles: pd.DataFrame
-    output_dir: Path
+    run_dir: Path
+
+    @property
+    def plan_path(self) -> Path:
+        """The correction plan file of the run, to edit and pass to apply."""
+        return self.run_dir / PLAN_FILE
 
 
 def _grades(
@@ -118,6 +140,11 @@ def _evidence_dict(evidence: Evidence) -> dict:
     }
 
 
+def _new_run_id() -> str:
+    """Return a new run identifier, such as ``20261217T153045Z-1a2b3c4d``."""
+    return f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{secrets.token_hex(4)}"
+
+
 def _relative(path: Path, start: Path) -> str:
     """Return ``path`` relative to ``start`` if possible, else absolute."""
     try:
@@ -139,7 +166,8 @@ def discover_corrections(
     experiment_file : cytodxrx.experiment_file.ExperimentFile
         The experiment file; it must name the profiles.
     output_dir : str or pathlib.Path
-        The folder to write into; it is created if needed.
+        The folder that holds the runs; it is created if needed. The run writes
+        into a new folder in it, named by its ``run_id``.
     include : tuple of str, optional
         Artifacts to apply and propose even if their test does not find them
         (they must still be identifiable).
@@ -149,7 +177,7 @@ def discover_corrections(
     Returns
     -------
     DiscoveryResult
-        The plan, the run, the inspection and the profiles.
+        The plan, the run, the inspection, the profiles and the run's folder.
 
     Raises
     ------
@@ -164,6 +192,24 @@ def discover_corrections(
         raise ValueError(msg)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    run_id = _new_run_id()
+    run_dir = output_dir / run_id
+    # a new folder, never an existing one: the random part makes two runs that
+    # start in the same second differ, and mkdir refuses a folder that exists
+    run_dir.mkdir()
+    return _discover(experiment_file, run_dir, run_id, include=include, exclude=exclude)
+
+
+def _discover(
+    experiment_file: ExperimentFile,
+    run_dir: Path,
+    run_id: str,
+    *,
+    include: tuple[str, ...],
+    exclude: tuple[str, ...],
+) -> DiscoveryResult:
+    """Run discover as `discover_corrections` describes, for one run."""
+    run_tables = run_dir / TABLE_FOLDER
     experiment = experiment_from_file(experiment_file)
     profiles = read_profiles(experiment_file.profiles)
     features = experiment.check_profiles(profiles)
@@ -205,10 +251,9 @@ def discover_corrections(
         grade, assumptions = grades[name]
         table = None
         if result.shift is not None:
-            relative = Path("corrections") / f"{name}.parquet"
-            checksum = write_correction_table(
-                run.correction_table(name), output_dir / relative
-            )
+            path = run_tables / f"{name}.parquet"
+            checksum = write_correction_table(run.correction_table(name), path)
+            relative = path.relative_to(run_dir)
             table = {
                 "path": relative.as_posix(),
                 "sha256": checksum,
@@ -236,7 +281,7 @@ def discover_corrections(
 
     plan = CorrectionPlan(
         software_version=__version__,
-        experiment_file=_relative(experiment_file.path, output_dir),
+        experiment_file=_relative(experiment_file.path, run_dir),
         experiment={
             "plate_format": [
                 experiment.plate_format.n_rows,
@@ -253,9 +298,11 @@ def discover_corrections(
             "skipped": skipped_notes,
         },
         entries=entries,
+        run_id=run_id,
     )
-    write_correction_plan(plan, output_dir / "correction_plan.yaml")
-    write_inspection(inspection, output_dir / "inspection.json")
-    result = DiscoveryResult(plan, run, inspection, profiles, output_dir)
-    write_report(result, output_dir / "report.html")
+    result = DiscoveryResult(plan, run, inspection, profiles, run_dir)
+    # the plan is what a person approves, so it is written last, in one step
+    write_report(result, run_dir / "report.html")
+    write_inspection(inspection, run_dir / "inspection.json")
+    write_correction_plan(plan, result.plan_path)
     return result
