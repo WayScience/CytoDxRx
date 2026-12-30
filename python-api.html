@@ -210,6 +210,7 @@
 <li class="toctree-l1"><a class="reference internal" href="artifacts.html">Technical artifacts</a></li>
 <li class="toctree-l1"><a class="reference internal" href="corrections.html">Corrections</a></li>
 <li class="toctree-l1"><a class="reference internal" href="statistics.html">The statistics of CytoDxRx</a></li>
+<li class="toctree-l1"><a class="reference internal" href="benchmark.html">Benchmark</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plan-file.html">The correction plan file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="single-cells.html">Single cells and large files</a></li>
 </ul>
@@ -1699,19 +1700,38 @@ apart the same way.</p>
 <p><strong>Control-to-interior offset</strong> (<code class="docutils literal notranslate"><span class="pre">control_interior_offset</span></code>).
 The columns outside the compound columns (usually the control columns at the
 edges) can differ from the interior of the plate.
-Within each plate layout, the wells of such a column are mapped, keeping their
-ranks, onto a reference from the interior:</p>
+The outer wells are compared with a reference from the interior:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">reference=&quot;controls&quot;</span></code> (the default): the same control on the same kind of
-cells, in the compound columns. The same biology sits in both places, so the
-difference is technical; this is the comparison that makes the correction
-identifiable by design.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">reference=&quot;compounds&quot;</span></code>: the layout’s compound wells, as the pccma
-neuroblastoma pipeline did. This assumes that most compounds have no effect,
-so the compound wells stand in for controls; a design grade does not cover it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">reference=&quot;controls&quot;</span></code> (the default): plate by plate, the same control on
+the same kind of cells in the plate’s compound columns. The same biology sits
+in both places, so the difference is technical; this is the comparison that
+makes the correction identifiable by design. Each plate’s offset (difference
+of medians, in units of the plate’s control spread) is shrunk toward the
+offsets of the experiment’s other plates by empirical Bayes, and the outer
+wells move by minus it: a constant per plate, control, kind and feature.
+Without a real offset each plate gets about the others’ mean, so the noise
+of a few interior controls moves it much less; an offset shared by the plates
+is kept, and a plate-specific one (such as the half of one column’s offset
+that the control-column alignment leaves in all of a plate’s controls) as
+far as the evidence supports. The pull is toward all plates, not a layout’s,
+because a layout often has only two plates and nothing is shrunk with fewer
+than two others. A plate with fewer than two outer or reference wells is
+left as it is, with a note.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">reference=&quot;compounds&quot;</span></code>: layout by layout, each outer column mapped,
+keeping ranks, onto the layout’s compound wells, as the pccma neuroblastoma
+pipeline did. This assumes that most compounds have no
+effect, so the compound wells stand in for controls; a design grade does not
+cover it.</p></li>
 </ul>
 <p>The two are the steps E3a and E3 of the pccma pipeline. They work in original
 units.</p>
+<dl class="py data">
+<dt class="sig sig-object py" id="cytodxrx.corrections.control_columns.MEDIAN_STANDARD_ERROR_FACTOR">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.corrections.control_columns.</span></span><span class="sig-name descname"><span class="pre">MEDIAN_STANDARD_ERROR_FACTOR</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.2533</span></span><a class="headerlink" href="#cytodxrx.corrections.control_columns.MEDIAN_STANDARD_ERROR_FACTOR" title="Link to this definition">¶</a></dt>
+<dd><p>The standard error of the median of normal values over that of the mean,
+<code class="docutils literal notranslate"><span class="pre">sqrt(pi</span> <span class="pre">/</span> <span class="pre">2)</span></code>.</p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="cytodxrx.corrections.control_columns.ControlColumnAlignment">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.corrections.control_columns.</span></span><span class="sig-name descname"><span class="pre">ControlColumnAlignment</span></span><a class="reference internal" href="_modules/cytodxrx/corrections/control_columns.html#ControlColumnAlignment"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.corrections.control_columns.ControlColumnAlignment" title="Link to this definition">¶</a></dt>
@@ -1792,9 +1812,13 @@ one is fitted.</p>
 <dt class="sig sig-object py" id="cytodxrx.corrections.control_columns.ControlInteriorMatching.detect">
 <span class="sig-name descname"><span class="pre">detect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><span class="pre">CorrectionContext</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#cytodxrx.correction.Evidence" title="cytodxrx.correction.Evidence"><span class="pre">Evidence</span></a></span></span><a class="reference internal" href="_modules/cytodxrx/corrections/control_columns.html#ControlInteriorMatching.detect"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.corrections.control_columns.ControlInteriorMatching.detect" title="Link to this definition">¶</a></dt>
 <dd><p>Test whether the outer columns differ from the interior compound wells.</p>
-<p>The statistic is the share of the within-layout variance that lies
-between the outer wells and the interior compound wells, averaged over
-features; the two labels are shuffled within each plate layout.</p>
+<p>The statistic is the share of the variance within blocks that lies
+between the outer wells and their interior reference, averaged over
+features; the two labels are shuffled within each block: plate, control
+and kind of cells with <code class="docutils literal notranslate"><span class="pre">controls</span></code>, plate layout with <code class="docutils literal notranslate"><span class="pre">compounds</span></code>.
+With <code class="docutils literal notranslate"><span class="pre">controls</span></code>, each feature is first scaled to unit spread within
+each block, so a plate’s weight does not depend on its scale; with
+<code class="docutils literal notranslate"><span class="pre">compounds</span></code>, by one spread per feature over all the wells compared.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1814,7 +1838,14 @@ features; the two labels are shuffled within each plate layout.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="cytodxrx.corrections.control_columns.ControlInteriorMatching.fit">
 <span class="sig-name descname"><span class="pre">fit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><span class="pre">CorrectionContext</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#cytodxrx.correction.FittedCorrection" title="cytodxrx.correction.FittedCorrection"><span class="pre">FittedCorrection</span></a></span></span><a class="reference internal" href="_modules/cytodxrx/corrections/control_columns.html#ControlInteriorMatching.fit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.corrections.control_columns.ControlInteriorMatching.fit" title="Link to this definition">¶</a></dt>
-<dd><p>Map the outer columns onto their interior reference, layout by layout.</p>
+<dd><p>Fit the shift of the outer wells from their interior reference.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">controls</span></code>, each plate’s offset (the median of the outer wells of
+a control and kind minus that of the reference) is shrunk toward the
+offsets of the experiment’s other plates, and the outer wells move by
+minus the shrunk offset; see <cite>shrunk_plate_offsets</cite>. A plate whose group
+has fewer than two outer or reference wells is left as it is, with a
+note. With <code class="docutils literal notranslate"><span class="pre">compounds</span></code>, each outer column of a layout is mapped,
+keeping ranks, onto the layout’s compound wells.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1830,12 +1861,67 @@ features; the two labels are shuffled within each plate layout.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><strong>ValueError</strong> – When no outer well has an interior reference (with <code class="docutils literal notranslate"><span class="pre">controls</span></code>: no
-    control wells among the compounds of the same control and kind), or a
-    group has fewer than two outer or reference wells.</p>
+    control wells among the compounds of the same control and kind);
+    with <code class="docutils literal notranslate"><span class="pre">controls</span></code>, when no plate has two outer and two reference
+    wells; with <code class="docutils literal notranslate"><span class="pre">compounds</span></code>, when any group has fewer.</p>
 </dd>
 </dl>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.corrections.control_columns.plate_offset">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.corrections.control_columns.</span></span><span class="sig-name descname"><span class="pre">plate_offset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">outer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plate_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/cytodxrx/corrections/control_columns.html#plate_offset"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.corrections.control_columns.plate_offset" title="Link to this definition">¶</a></dt>
+<dd><p>Estimate one plate’s control-to-interior offset and its standard error.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>outer</strong> (<em>numpy.ndarray</em>) – The outer wells of one control and kind of cells, by features.</p></li>
+<li><p><strong>reference</strong> (<em>numpy.ndarray</em>) – The same control and kind among the plate’s compound columns.</p></li>
+<li><p><strong>plate_scale</strong> (<em>numpy.ndarray</em>) – 1.4826 times the MAD of all the plate’s control wells, per feature.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Per feature, in units of <code class="docutils literal notranslate"><span class="pre">plate_scale</span></code>: the offset
+<code class="docutils literal notranslate"><span class="pre">median(outer)</span> <span class="pre">-</span> <span class="pre">median(reference)</span></code>, and its standard error
+<code class="docutils literal notranslate"><span class="pre">1.2533</span> <span class="pre">*</span> <span class="pre">sqrt(s_o</span> <span class="pre">**</span> <span class="pre">2</span> <span class="pre">/</span> <span class="pre">n_o</span> <span class="pre">+</span> <span class="pre">s_r</span> <span class="pre">**</span> <span class="pre">2</span> <span class="pre">/</span> <span class="pre">n_r)</span></code>, with <code class="docutils literal notranslate"><span class="pre">s</span></code> 1.4826
+times the MAD of each set (the standard error of a median of normal
+values is 1.2533 times that of a mean).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple of numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.corrections.control_columns.shrunk_plate_offsets">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.corrections.control_columns.</span></span><span class="sig-name descname"><span class="pre">shrunk_plate_offsets</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">offsets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">errors</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/cytodxrx/corrections/control_columns.html#shrunk_plate_offsets"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.corrections.control_columns.shrunk_plate_offsets" title="Link to this definition">¶</a></dt>
+<dd><p>Shrink each plate’s offset toward the other plates’ (empirical Bayes).</p>
+<p>Feature by feature, <cite>cytodxrx.position_map.shrink_amplitude</cite> pulls each
+plate’s offset toward the weighted mean of the other plates, as far as the
+plate-to-plate variance left after sampling error allows. With no real
+offset that variance is about 0 and every plate gets the common mean; an
+offset shared by the plates is kept; a plate-specific offset is kept as far
+as the evidence supports. The pull is toward all plates of the experiment
+with the same control and kind of cells, not toward a plate layout’s
+plates: a layout often has only two, and with fewer than two other plates
+nothing is shrunk.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>offsets</strong> (<em>numpy.ndarray</em>) – Plates by features, from <cite>plate_offset</cite>.</p></li>
+<li><p><strong>errors</strong> (<em>numpy.ndarray</em>) – Their standard errors.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The shrunk offsets, plates by features.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
 </dd></dl>
 
 <p id="module-cytodxrx.corrections.cell_count">Correction of the number of cells in a well (<code class="docutils literal notranslate"><span class="pre">cell_count</span></code>).</p>
@@ -4496,7 +4582,10 @@ compound columns.</p>
 <span class="sig-name descname"><span class="pre">truth</span></span><a class="headerlink" href="#cytodxrx.simulation.SimulatedProfiles.truth" title="Link to this definition">¶</a></dt>
 <dd><p>The planted map (<code class="docutils literal notranslate"><span class="pre">row_level</span></code>, <code class="docutils literal notranslate"><span class="pre">column_level</span></code>), layout amplitudes
 (<code class="docutils literal notranslate"><span class="pre">amplitude</span></code> by layout number), cell-count slopes (<code class="docutils literal notranslate"><span class="pre">slope</span></code>) and plate
-scales (<code class="docutils literal notranslate"><span class="pre">plate_scale</span></code>, plates by features).</p>
+scales (<code class="docutils literal notranslate"><span class="pre">plate_scale</span></code>, plates by features); and, wells by features in
+the rows of <code class="docutils literal notranslate"><span class="pre">profiles</span></code> and in plate-scaled units, the effect of each
+well’s compound (<code class="docutils literal notranslate"><span class="pre">compound_effect</span></code>, 0 for inactive compounds and
+controls) and the sum of the planted artifacts (<code class="docutils literal notranslate"><span class="pre">artifact</span></code>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>dict of str to numpy.ndarray</p>
@@ -4508,11 +4597,12 @@ scales (<code class="docutils literal notranslate"><span class="pre">plate_scale
 
 <dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.simulation.simulate_profiles">
-<span class="sig-prename descclassname"><span class="pre">cytodxrx.simulation.</span></span><span class="sig-name descname"><span class="pre">simulate_profiles</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">experiment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.experiment.Experiment" title="cytodxrx.experiment.Experiment"><span class="pre">Experiment</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">planted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.simulation.PlantedArtifacts" title="cytodxrx.simulation.PlantedArtifacts"><span class="pre">PlantedArtifacts</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_features</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">30</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#cytodxrx.simulation.SimulatedProfiles" title="cytodxrx.simulation.SimulatedProfiles"><span class="pre">SimulatedProfiles</span></a></span></span><a class="reference internal" href="_modules/cytodxrx/simulation.html#simulate_profiles"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.simulation.simulate_profiles" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.simulation.</span></span><span class="sig-name descname"><span class="pre">simulate_profiles</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">experiment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.experiment.Experiment" title="cytodxrx.experiment.Experiment"><span class="pre">Experiment</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">planted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.simulation.PlantedArtifacts" title="cytodxrx.simulation.PlantedArtifacts"><span class="pre">PlantedArtifacts</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_features</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">30</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">active_fraction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">effect_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">2.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">effect_mean</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#cytodxrx.simulation.SimulatedProfiles" title="cytodxrx.simulation.SimulatedProfiles"><span class="pre">SimulatedProfiles</span></a></span></span><a class="reference internal" href="_modules/cytodxrx/simulation.html#simulate_profiles"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.simulation.simulate_profiles" title="Link to this definition">¶</a></dt>
 <dd><p>Draw well-level profiles and plant technical artifacts.</p>
 <p>Every feature of a well is, in plate-scaled units, noise with standard
-deviation 1, plus the effect of its compound (a fifth of the compounds are
-active, with effects of standard deviation 2), plus the planted artifacts.
+deviation 1, plus the effect of its compound (by default a fifth of the
+compounds are active, with effects of standard deviation 2), plus the planted
+artifacts.
 Each plate then gets its own center and scale, so the values are in original
 units.</p>
 <dl class="field-list simple">
@@ -4522,6 +4612,12 @@ units.</p>
 <li><p><strong>planted</strong> (<a class="reference internal" href="#cytodxrx.simulation.PlantedArtifacts" title="cytodxrx.simulation.PlantedArtifacts"><em>PlantedArtifacts</em></a><em>, </em><em>optional</em>) – The artifacts to plant; by default none.</p></li>
 <li><p><strong>n_features</strong> (<em>int</em><em>, </em><em>optional</em>) – The number of features.</p></li>
 <li><p><strong>seed</strong> (<em>int</em><em>, </em><em>optional</em>) – The seed of the random draws.</p></li>
+<li><p><strong>active_fraction</strong> (<em>float</em><em>, </em><em>optional</em>) – The chance that a compound is active (the hit rate).</p></li>
+<li><p><strong>effect_size</strong> (<em>float</em><em>, </em><em>optional</em>) – The standard deviation of an active compound’s effect on each feature.</p></li>
+<li><p><strong>effect_mean</strong> (<em>float</em><em>, </em><em>optional</em>) – The mean of an active compound’s effect on each feature; above 0, the
+hits share a direction, as inhibitors in a screen do.
+The random draws do not depend on the artifact sizes, so the same seed
+gives the same noise and compound effects with or without artifacts.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -4551,6 +4647,344 @@ platemaps in <code class="docutils literal notranslate"><span class="pre">platem
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>pathlib.Path</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+<section id="module-cytodxrx.benchmark">
+<span id="benchmark"></span><h2>Benchmark<a class="headerlink" href="#module-cytodxrx.benchmark" title="Link to this heading">¶</a></h2>
+<p>A benchmark of the corrections on simulated screens with known truth.</p>
+<p>It follows Mpindi et al. (2015), who simulated plates with known hits at hit rates
+from 5% to 42% and asked how normalizations keep hits apart from inactive wells.
+Here each simulated experiment (<cite>cytodxrx.simulation</cite>) is drawn twice with the same
+seed: once with planted artifacts and once without, so the noise and the compound
+effects are the same and the difference is the artifact alone.</p>
+<p>Each method turns the profiles into robust z-scores per plate:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">no_correction</span></code>: centered on the median of each plate’s control wells and
+divided by 1.4826 times their median absolute deviation (MAD).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cytodxrx</span></code>: the corrections found by <cite>run_corrections</cite> with its defaults
+(the cell count is tested but not adjusted), then as <code class="docutils literal notranslate"><span class="pre">no_correction</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cytodxrx_observed_count</span></code>: as <code class="docutils literal notranslate"><span class="pre">cytodxrx</span></code>, with the cell count adjusted by
+each well’s own count (<code class="docutils literal notranslate"><span class="pre">mode=&quot;observed&quot;</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">b_score</span></code>: Tukey’s median polish of each plate’s rows and columns, with the
+residuals divided by 1.4826 times their MAD (Brideau et al., 2003).</p></li>
+</ul>
+<p>And is scored against the truth:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">artifact_left</span></code>: the variance of (output with the artifact minus output
+without it), over the variance of the planted artifact; both centered within
+plate and feature, over the wells in use. 0 removes it all, 1 leaves it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">correlation</span></code>: of each active compound’s mean profile over its replicate
+wells with its true effect, over active compounds and features.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sensitivity</span></code> and <code class="docutils literal notranslate"><span class="pre">specificity</span></code>: a compound is called a hit when the root
+mean square of its mean profile is above <cite>HIT_THRESHOLD</cite>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">auc</span></code>: how well that score ranks active compounds above inactive ones.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">found_&lt;artifact&gt;</span></code>: whether CytoDxRx found each artifact; when it was not
+planted, a false correction.</p></li>
+</ul>
+<dl class="py data">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.HIT_THRESHOLD">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">HIT_THRESHOLD</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.0</span></span><a class="headerlink" href="#cytodxrx.benchmark.HIT_THRESHOLD" title="Link to this definition">¶</a></dt>
+<dd><p>A compound is a hit when the root mean square of its mean robust z-scores is
+above this. Without an effect or artifact, the mean of two replicates has a
+standard deviation of 0.71 per feature, so with 30 features a null compound’s
+score is about 0.71 and rarely above 1.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.MEDIAN_POLISH_ITERATIONS">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">MEDIAN_POLISH_ITERATIONS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">10</span></span><a class="headerlink" href="#cytodxrx.benchmark.MEDIAN_POLISH_ITERATIONS" title="Link to this definition">¶</a></dt>
+<dd><p>The sweeps of Tukey’s median polish in <cite>b_score</cite>.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.HIT_RATES">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">HIT_RATES</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(0.05,</span> <span class="pre">0.1,</span> <span class="pre">0.2,</span> <span class="pre">0.35,</span> <span class="pre">0.5)</span></span><a class="headerlink" href="#cytodxrx.benchmark.HIT_RATES" title="Link to this definition">¶</a></dt>
+<dd><p>Mpindi et al. found B-scores reliable only below 20%.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The hit rates of the sweep</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.ARTIFACT_SETTINGS">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">ARTIFACT_SETTINGS</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#cytodxrx.simulation.PlantedArtifacts" title="cytodxrx.simulation.PlantedArtifacts"><span class="pre">PlantedArtifacts</span></a><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'all':</span> <span class="pre">PlantedArtifacts(tilt=0.5,</span> <span class="pre">control_column_offset=1.0,</span> <span class="pre">control_interior_offset=1.0,</span> <span class="pre">cell_count=0.5),</span> <span class="pre">'cell</span> <span class="pre">count</span> <span class="pre">0.5':</span> <span class="pre">PlantedArtifacts(tilt=0.0,</span> <span class="pre">control_column_offset=0.0,</span> <span class="pre">control_interior_offset=0.0,</span> <span class="pre">cell_count=0.5),</span> <span class="pre">'cell</span> <span class="pre">count</span> <span class="pre">1':</span> <span class="pre">PlantedArtifacts(tilt=0.0,</span> <span class="pre">control_column_offset=0.0,</span> <span class="pre">control_interior_offset=0.0,</span> <span class="pre">cell_count=1.0),</span> <span class="pre">'control</span> <span class="pre">column</span> <span class="pre">1':</span> <span class="pre">PlantedArtifacts(tilt=0.0,</span> <span class="pre">control_column_offset=1.0,</span> <span class="pre">control_interior_offset=0.0,</span> <span class="pre">cell_count=0.0),</span> <span class="pre">'control</span> <span class="pre">column</span> <span class="pre">2':</span> <span class="pre">PlantedArtifacts(tilt=0.0,</span> <span class="pre">control_column_offset=2.0,</span> <span class="pre">control_interior_offset=0.0,</span> <span class="pre">cell_count=0.0),</span> <span class="pre">'control</span> <span class="pre">interior</span> <span class="pre">1':</span> <span class="pre">PlantedArtifacts(tilt=0.0,</span> <span class="pre">control_column_offset=0.0,</span> <span class="pre">control_interior_offset=1.0,</span> <span class="pre">cell_count=0.0),</span> <span class="pre">'control</span> <span class="pre">interior</span> <span class="pre">2':</span> <span class="pre">PlantedArtifacts(tilt=0.0,</span> <span class="pre">control_column_offset=0.0,</span> <span class="pre">control_interior_offset=2.0,</span> <span class="pre">cell_count=0.0),</span> <span class="pre">'none':</span> <span class="pre">PlantedArtifacts(tilt=0.0,</span> <span class="pre">control_column_offset=0.0,</span> <span class="pre">control_interior_offset=0.0,</span> <span class="pre">cell_count=0.0),</span> <span class="pre">'tilt</span> <span class="pre">0.5':</span> <span class="pre">PlantedArtifacts(tilt=0.5,</span> <span class="pre">control_column_offset=0.0,</span> <span class="pre">control_interior_offset=0.0,</span> <span class="pre">cell_count=0.0),</span> <span class="pre">'tilt</span> <span class="pre">1':</span> <span class="pre">PlantedArtifacts(tilt=1.0,</span> <span class="pre">control_column_offset=0.0,</span> <span class="pre">control_interior_offset=0.0,</span> <span class="pre">cell_count=0.0)}</span></span><a class="headerlink" href="#cytodxrx.benchmark.ARTIFACT_SETTINGS" title="Link to this definition">¶</a></dt>
+<dd><p>The planted artifacts of the sweep, one at a time and all together; sizes are
+standard deviations in units of the well noise (see <cite>PlantedArtifacts</cite>).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.HIT_MODELS">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">HIT_MODELS</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'random</span> <span class="pre">direction':</span> <span class="pre">(1.0,</span> <span class="pre">0.0),</span> <span class="pre">'shared</span> <span class="pre">direction':</span> <span class="pre">(0.5,</span> <span class="pre">1.0)}</span></span><a class="headerlink" href="#cytodxrx.benchmark.HIT_MODELS" title="Link to this definition">¶</a></dt>
+<dd><p>(standard deviation, mean) per feature. With
+a shared direction, as with the inhibitors of Mpindi et al., hits move the median
+of a row or column, which median polish then takes for a position effect.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The effects of active compounds</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.BenchmarkSetting">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">BenchmarkSetting</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">hit_rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">planted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.simulation.PlantedArtifacts" title="cytodxrx.simulation.PlantedArtifacts"><span class="pre">PlantedArtifacts</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">effect_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">effect_mean</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interior_controls</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">8</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_features</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">30</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/cytodxrx/benchmark.html#BenchmarkSetting"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.benchmark.BenchmarkSetting" title="Link to this definition">¶</a></dt>
+<dd><p>One simulated screen of the benchmark.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.BenchmarkSetting.hit_rate">
+<span class="sig-name descname"><span class="pre">hit_rate</span></span><a class="headerlink" href="#cytodxrx.benchmark.BenchmarkSetting.hit_rate" title="Link to this definition">¶</a></dt>
+<dd><p>The chance that a compound is active.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.BenchmarkSetting.planted">
+<span class="sig-name descname"><span class="pre">planted</span></span><a class="headerlink" href="#cytodxrx.benchmark.BenchmarkSetting.planted" title="Link to this definition">¶</a></dt>
+<dd><p>The planted artifacts.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#cytodxrx.simulation.PlantedArtifacts" title="cytodxrx.simulation.PlantedArtifacts">cytodxrx.simulation.PlantedArtifacts</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.BenchmarkSetting.seed">
+<span class="sig-name descname"><span class="pre">seed</span></span><a class="headerlink" href="#cytodxrx.benchmark.BenchmarkSetting.seed" title="Link to this definition">¶</a></dt>
+<dd><p>The seed of the profiles.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.BenchmarkSetting.effect_size">
+<span class="sig-name descname"><span class="pre">effect_size</span></span><a class="headerlink" href="#cytodxrx.benchmark.BenchmarkSetting.effect_size" title="Link to this definition">¶</a></dt>
+<dd><p>The standard deviation of an active compound’s effect on each feature.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.BenchmarkSetting.effect_mean">
+<span class="sig-name descname"><span class="pre">effect_mean</span></span><a class="headerlink" href="#cytodxrx.benchmark.BenchmarkSetting.effect_mean" title="Link to this definition">¶</a></dt>
+<dd><p>The mean of an active compound’s effect on each feature.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.BenchmarkSetting.interior_controls">
+<span class="sig-name descname"><span class="pre">interior_controls</span></span><a class="headerlink" href="#cytodxrx.benchmark.BenchmarkSetting.interior_controls" title="Link to this definition">¶</a></dt>
+<dd><p>DMSO wells among the compounds of each layout, so that the control-to-
+interior offset can be separated from biology.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.BenchmarkSetting.n_features">
+<span class="sig-name descname"><span class="pre">n_features</span></span><a class="headerlink" href="#cytodxrx.benchmark.BenchmarkSetting.n_features" title="Link to this definition">¶</a></dt>
+<dd><p>The number of features.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.control_robust_z">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">control_robust_z</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><span class="pre">CorrectionContext</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/cytodxrx/benchmark.html#control_robust_z"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.benchmark.control_robust_z" title="Link to this definition">¶</a></dt>
+<dd><p>Scale each plate on its control wells, as pycytominer’s <code class="docutils literal notranslate"><span class="pre">mad_robustize</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>values</strong> (<em>numpy.ndarray</em>) – Wells by features, in original units.</p></li>
+<li><p><strong>context</strong> (<a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><em>cytodxrx.correction.CorrectionContext</em></a>) – The design of every well.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">(values</span> <span class="pre">-</span> <span class="pre">median)</span> <span class="pre">/</span> <span class="pre">(1.4826</span> <span class="pre">*</span> <span class="pre">MAD</span> <span class="pre">+</span> <span class="pre">1e-18)</span></code>, with the median and MAD of
+the plate’s control wells; empty wells are NaN.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.b_score">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">b_score</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><span class="pre">CorrectionContext</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/cytodxrx/benchmark.html#b_score"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.benchmark.b_score" title="Link to this definition">¶</a></dt>
+<dd><p>Compute B-scores: median polish residuals over their MAD, per plate.</p>
+<p>Tukey’s median polish removes a row and a column level from each plate and
+feature by alternately subtracting row and column medians; the residuals are
+divided by 1.4826 times their median absolute deviation (Brideau et al.,
+2003). Every well in use (compounds and controls) takes part.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>values</strong> (<em>numpy.ndarray</em>) – Wells by features, in original units.</p></li>
+<li><p><strong>context</strong> (<a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><em>cytodxrx.correction.CorrectionContext</em></a>) – The design of every well.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Wells by features; empty wells are NaN.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.area_under_curve">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">area_under_curve</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">scores</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positive</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="reference internal" href="_modules/cytodxrx/benchmark.html#area_under_curve"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.benchmark.area_under_curve" title="Link to this definition">¶</a></dt>
+<dd><p>Return the area under the ROC curve of a score.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>scores</strong> (<em>numpy.ndarray</em>) – One score per item; higher means more likely positive.</p></li>
+<li><p><strong>positive</strong> (<em>numpy.ndarray</em>) – Whether each item is positive.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The chance that a positive scores above a negative, with ties counting
+half; NaN without positives or negatives.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.compound_profiles">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">compound_profiles</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><span class="pre">CorrectionContext</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/cytodxrx/benchmark.html#compound_profiles"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.benchmark.compound_profiles" title="Link to this definition">¶</a></dt>
+<dd><p>Average each compound’s replicate wells.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>values</strong> (<em>numpy.ndarray</em>) – Wells by features.</p></li>
+<li><p><strong>context</strong> (<a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><em>cytodxrx.correction.CorrectionContext</em></a>) – The design of every well.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The compounds, sorted, and their mean profiles (compounds by features).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple of numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.score_method">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">score_method</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clean_output</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">artifact</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compound_effect</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><span class="pre">CorrectionContext</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/cytodxrx/benchmark.html#score_method"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.benchmark.score_method" title="Link to this definition">¶</a></dt>
+<dd><p>Score one method’s output against the truth.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>output</strong> (<em>numpy.ndarray</em>) – Wells by features: the method’s robust z-scores of the profiles with the
+artifacts.</p></li>
+<li><p><strong>clean_output</strong> (<em>numpy.ndarray</em>) – The same for the same profiles without the artifacts.</p></li>
+<li><p><strong>artifact</strong> (<em>numpy.ndarray</em>) – Wells by features: the planted artifacts, in units of the well noise.</p></li>
+<li><p><strong>compound_effect</strong> (<em>numpy.ndarray</em>) – Wells by features: the true effect of each well’s compound.</p></li>
+<li><p><strong>context</strong> (<a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><em>cytodxrx.correction.CorrectionContext</em></a>) – The design of every well.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">artifact_left</span></code> (NaN when nothing is planted), <code class="docutils literal notranslate"><span class="pre">correlation</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sensitivity</span></code>, <code class="docutils literal notranslate"><span class="pre">specificity</span></code> and <code class="docutils literal notranslate"><span class="pre">auc</span></code>; see the module docstring.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict of str to float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.run_setting">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">run_setting</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">setting</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting" title="cytodxrx.benchmark.BenchmarkSetting"><span class="pre">BenchmarkSetting</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DataFrame</span></span></span><a class="reference internal" href="_modules/cytodxrx/benchmark.html#run_setting"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.benchmark.run_setting" title="Link to this definition">¶</a></dt>
+<dd><p>Simulate one screen with and without its artifacts, and score every method.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>setting</strong> (<a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting" title="cytodxrx.benchmark.BenchmarkSetting"><em>BenchmarkSetting</em></a>) – The hit rate, the planted artifacts and the seed.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>One row per method in <cite>METHODS</cite>, with <code class="docutils literal notranslate"><span class="pre">hit_rate</span></code>, <code class="docutils literal notranslate"><span class="pre">effect_size</span></code>,
+<code class="docutils literal notranslate"><span class="pre">effect_mean</span></code>, <code class="docutils literal notranslate"><span class="pre">seed</span></code>, the planted
+sizes, the scores of <cite>score_method</cite> and, on every row, what CytoDxRx found
+(<code class="docutils literal notranslate"><span class="pre">found_&lt;artifact&gt;</span></code>).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pandas.DataFrame</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.run_sweep">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">run_sweep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">hit_rates</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">HIT_RATES</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">artifact_settings</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#cytodxrx.simulation.PlantedArtifacts" title="cytodxrx.simulation.PlantedArtifacts"><span class="pre">PlantedArtifacts</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seeds</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">range</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">range(10)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hit_models</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DataFrame</span></span></span><a class="reference internal" href="_modules/cytodxrx/benchmark.html#run_sweep"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.benchmark.run_sweep" title="Link to this definition">¶</a></dt>
+<dd><p>Run the benchmark over hit models, hit rates, planted artifacts and seeds.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>hit_rates</strong> (<em>tuple</em><em> of </em><em>float</em><em>, </em><em>optional</em>) – The hit rates; by default <cite>HIT_RATES</cite>.</p></li>
+<li><p><strong>artifact_settings</strong> (<em>dict</em><em> of </em><em>str to PlantedArtifacts</em><em>, </em><em>optional</em>) – Named artifacts to plant; by default <cite>ARTIFACT_SETTINGS</cite>.</p></li>
+<li><p><strong>seeds</strong> (<em>range</em><em> or </em><em>list</em><em> of </em><em>int</em><em>, </em><em>optional</em>) – The seeds; each gives one simulated screen per setting.</p></li>
+<li><p><strong>hit_models</strong> (<em>dict</em><em> of </em><em>str to tuple</em><em> of </em><em>float</em><em>, </em><em>optional</em>) – Named (standard deviation, mean) of the effects of active compounds; by
+default <cite>HIT_MODELS</cite>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The rows of <cite>run_setting</cite>, with the names of the hit model in <code class="docutils literal notranslate"><span class="pre">hits</span></code>
+and of the artifact setting in <code class="docutils literal notranslate"><span class="pre">artifacts</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pandas.DataFrame</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.benchmark.summarize">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.benchmark.</span></span><span class="sig-name descname"><span class="pre">summarize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">results</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DataFrame</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DataFrame</span></span></span><a class="reference internal" href="_modules/cytodxrx/benchmark.html#summarize"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.benchmark.summarize" title="Link to this definition">¶</a></dt>
+<dd><p>Average the scores of a sweep over seeds.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>results</strong> (<em>pandas.DataFrame</em>) – The output of <cite>run_sweep</cite>.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>One row per hit model, artifact setting, hit rate and method, with the
+mean of each
+score and of each <code class="docutils literal notranslate"><span class="pre">found_&lt;artifact&gt;</span></code> (the share of screens in which
+CytoDxRx found it).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pandas.DataFrame</p>
 </dd>
 </dl>
 </dd></dl>
@@ -4706,6 +5140,7 @@ platemaps in <code class="docutils literal notranslate"><span class="pre">platem
 </ul>
 </li>
 <li><a class="reference internal" href="#module-cytodxrx.corrections.control_columns">Corrections</a><ul>
+<li><a class="reference internal" href="#cytodxrx.corrections.control_columns.MEDIAN_STANDARD_ERROR_FACTOR"><code class="docutils literal notranslate"><span class="pre">MEDIAN_STANDARD_ERROR_FACTOR</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.corrections.control_columns.ControlColumnAlignment"><code class="docutils literal notranslate"><span class="pre">ControlColumnAlignment</span></code></a><ul>
 <li><a class="reference internal" href="#cytodxrx.corrections.control_columns.ControlColumnAlignment.technical_artifact"><code class="docutils literal notranslate"><span class="pre">ControlColumnAlignment.technical_artifact</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.corrections.control_columns.ControlColumnAlignment.detect"><code class="docutils literal notranslate"><span class="pre">ControlColumnAlignment.detect()</span></code></a></li>
@@ -4719,6 +5154,8 @@ platemaps in <code class="docutils literal notranslate"><span class="pre">platem
 <li><a class="reference internal" href="#cytodxrx.corrections.control_columns.ControlInteriorMatching.fit"><code class="docutils literal notranslate"><span class="pre">ControlInteriorMatching.fit()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#cytodxrx.corrections.control_columns.plate_offset"><code class="docutils literal notranslate"><span class="pre">plate_offset()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.corrections.control_columns.shrunk_plate_offsets"><code class="docutils literal notranslate"><span class="pre">shrunk_plate_offsets()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.corrections.cell_count.log_cell_count"><code class="docutils literal notranslate"><span class="pre">log_cell_count()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.corrections.cell_count.CellCountAdjustment"><code class="docutils literal notranslate"><span class="pre">CellCountAdjustment</span></code></a><ul>
 <li><a class="reference internal" href="#cytodxrx.corrections.cell_count.CellCountAdjustment.technical_artifact"><code class="docutils literal notranslate"><span class="pre">CellCountAdjustment.technical_artifact</span></code></a></li>
@@ -4946,6 +5383,32 @@ platemaps in <code class="docutils literal notranslate"><span class="pre">platem
 <li><a class="reference internal" href="#cytodxrx.simulation.write_simulated_experiment"><code class="docutils literal notranslate"><span class="pre">write_simulated_experiment()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#module-cytodxrx.benchmark">Benchmark</a><ul>
+<li><a class="reference internal" href="#cytodxrx.benchmark.HIT_THRESHOLD"><code class="docutils literal notranslate"><span class="pre">HIT_THRESHOLD</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.MEDIAN_POLISH_ITERATIONS"><code class="docutils literal notranslate"><span class="pre">MEDIAN_POLISH_ITERATIONS</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.HIT_RATES"><code class="docutils literal notranslate"><span class="pre">HIT_RATES</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.ARTIFACT_SETTINGS"><code class="docutils literal notranslate"><span class="pre">ARTIFACT_SETTINGS</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.HIT_MODELS"><code class="docutils literal notranslate"><span class="pre">HIT_MODELS</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting"><code class="docutils literal notranslate"><span class="pre">BenchmarkSetting</span></code></a><ul>
+<li><a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting.hit_rate"><code class="docutils literal notranslate"><span class="pre">BenchmarkSetting.hit_rate</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting.planted"><code class="docutils literal notranslate"><span class="pre">BenchmarkSetting.planted</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting.seed"><code class="docutils literal notranslate"><span class="pre">BenchmarkSetting.seed</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting.effect_size"><code class="docutils literal notranslate"><span class="pre">BenchmarkSetting.effect_size</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting.effect_mean"><code class="docutils literal notranslate"><span class="pre">BenchmarkSetting.effect_mean</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting.interior_controls"><code class="docutils literal notranslate"><span class="pre">BenchmarkSetting.interior_controls</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.BenchmarkSetting.n_features"><code class="docutils literal notranslate"><span class="pre">BenchmarkSetting.n_features</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.control_robust_z"><code class="docutils literal notranslate"><span class="pre">control_robust_z()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.b_score"><code class="docutils literal notranslate"><span class="pre">b_score()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.area_under_curve"><code class="docutils literal notranslate"><span class="pre">area_under_curve()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.compound_profiles"><code class="docutils literal notranslate"><span class="pre">compound_profiles()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.score_method"><code class="docutils literal notranslate"><span class="pre">score_method()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.run_setting"><code class="docutils literal notranslate"><span class="pre">run_setting()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.run_sweep"><code class="docutils literal notranslate"><span class="pre">run_sweep()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.benchmark.summarize"><code class="docutils literal notranslate"><span class="pre">summarize()</span></code></a></li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>
@@ -4957,7 +5420,7 @@ platemaps in <code class="docutils literal notranslate"><span class="pre">platem
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=5b6a99c2"></script>
+</div><script src="_static/documentation_options.js?v=edf43193"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

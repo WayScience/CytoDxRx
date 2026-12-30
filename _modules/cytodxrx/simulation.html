@@ -209,6 +209,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../artifacts.html">Technical artifacts</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../corrections.html">Corrections</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../statistics.html">The statistics of CytoDxRx</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../benchmark.html">Benchmark</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../plan-file.html">The correction plan file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../single-cells.html">Single cells and large files</a></li>
 </ul>
@@ -443,7 +444,10 @@
 <span class="sd">    truth : dict of str to numpy.ndarray</span>
 <span class="sd">        The planted map (``row_level``, ``column_level``), layout amplitudes</span>
 <span class="sd">        (``amplitude`` by layout number), cell-count slopes (``slope``) and plate</span>
-<span class="sd">        scales (``plate_scale``, plates by features).</span>
+<span class="sd">        scales (``plate_scale``, plates by features); and, wells by features in</span>
+<span class="sd">        the rows of ``profiles`` and in plate-scaled units, the effect of each</span>
+<span class="sd">        well's compound (``compound_effect``, 0 for inactive compounds and</span>
+<span class="sd">        controls) and the sum of the planted artifacts (``artifact``).</span>
 <span class="sd">    """</span>
 
     <span class="n">profiles</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span>
@@ -454,17 +458,22 @@
 
 <div class="viewcode-block" id="simulate_profiles">
 <a class="viewcode-back" href="../../python-api.html#cytodxrx.simulation.simulate_profiles">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">simulate_profiles</span><span class="p">(</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">simulate_profiles</span><span class="p">(</span>  <span class="c1"># noqa: PLR0913 - three keyword-only options of the hits</span>
     <span class="n">experiment</span><span class="p">:</span> <span class="n">Experiment</span><span class="p">,</span>
     <span class="n">planted</span><span class="p">:</span> <span class="n">PlantedArtifacts</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">n_features</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">30</span><span class="p">,</span>
     <span class="n">seed</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">active_fraction</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.2</span><span class="p">,</span>
+    <span class="n">effect_size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">2.0</span><span class="p">,</span>
+    <span class="n">effect_mean</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SimulatedProfiles</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Draw well-level profiles and plant technical artifacts.</span>
 
 <span class="sd">    Every feature of a well is, in plate-scaled units, noise with standard</span>
-<span class="sd">    deviation 1, plus the effect of its compound (a fifth of the compounds are</span>
-<span class="sd">    active, with effects of standard deviation 2), plus the planted artifacts.</span>
+<span class="sd">    deviation 1, plus the effect of its compound (by default a fifth of the</span>
+<span class="sd">    compounds are active, with effects of standard deviation 2), plus the planted</span>
+<span class="sd">    artifacts.</span>
 <span class="sd">    Each plate then gets its own center and scale, so the values are in original</span>
 <span class="sd">    units.</span>
 
@@ -478,6 +487,15 @@
 <span class="sd">        The number of features.</span>
 <span class="sd">    seed : int, optional</span>
 <span class="sd">        The seed of the random draws.</span>
+<span class="sd">    active_fraction : float, optional</span>
+<span class="sd">        The chance that a compound is active (the hit rate).</span>
+<span class="sd">    effect_size : float, optional</span>
+<span class="sd">        The standard deviation of an active compound's effect on each feature.</span>
+<span class="sd">    effect_mean : float, optional</span>
+<span class="sd">        The mean of an active compound's effect on each feature; above 0, the</span>
+<span class="sd">        hits share a direction, as inhibitors in a screen do.</span>
+<span class="sd">        The random draws do not depend on the artifact sizes, so the same seed</span>
+<span class="sd">        gives the same noise and compound effects with or without artifacts.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -500,10 +518,18 @@
     <span class="p">)</span>
 
     <span class="n">values</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="n">n_wells</span><span class="p">,</span> <span class="n">n_features</span><span class="p">))</span>
-    <span class="n">compounds</span> <span class="o">=</span> <span class="n">wells</span><span class="p">[</span><span class="s2">"Metadata_Compound"</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+    <span class="n">compound_effect</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_wells</span><span class="p">,</span> <span class="n">n_features</span><span class="p">))</span>
+    <span class="c1"># only compound wells get an effect: a control listed by name (such as DMSO)</span>
+    <span class="c1"># stays at 0, like a control without one</span>
+    <span class="n">compounds</span> <span class="o">=</span> <span class="n">wells</span><span class="p">[</span><span class="s2">"Metadata_Compound"</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(</span><span class="n">dtype</span><span class="o">=</span><span class="nb">object</span><span class="p">,</span> <span class="n">copy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">compounds</span><span class="p">[(</span><span class="n">wells</span><span class="p">[</span><span class="n">ROLE</span><span class="p">]</span> <span class="o">!=</span> <span class="n">Role</span><span class="o">.</span><span class="n">COMPOUND</span><span class="o">.</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()]</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="k">for</span> <span class="n">compound</span> <span class="ow">in</span> <span class="n">pd</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">compounds</span><span class="p">[</span><span class="n">compounds</span> <span class="o">!=</span> <span class="s2">""</span><span class="p">]):</span>
-        <span class="k">if</span> <span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mf">0.2</span><span class="p">:</span>  <span class="c1"># noqa: PLR2004 - a fifth of the compounds are active</span>
-            <span class="n">values</span><span class="p">[</span><span class="n">compounds</span> <span class="o">==</span> <span class="n">compound</span><span class="p">]</span> <span class="o">+=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">scale</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">n_features</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">active_fraction</span><span class="p">:</span>
+            <span class="n">compound_effect</span><span class="p">[</span><span class="n">compounds</span> <span class="o">==</span> <span class="n">compound</span><span class="p">]</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span>
+                <span class="n">effect_mean</span><span class="p">,</span> <span class="n">effect_size</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">n_features</span>
+            <span class="p">)</span>
+    <span class="n">values</span> <span class="o">+=</span> <span class="n">compound_effect</span>
+    <span class="n">clean</span> <span class="o">=</span> <span class="n">values</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
 
     <span class="n">row_level</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">scale</span><span class="o">=</span><span class="n">planted</span><span class="o">.</span><span class="n">tilt</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="n">fmt</span><span class="o">.</span><span class="n">n_rows</span><span class="p">,</span> <span class="n">n_features</span><span class="p">))</span>
     <span class="n">column_level</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">scale</span><span class="o">=</span><span class="n">planted</span><span class="o">.</span><span class="n">tilt</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="n">fmt</span><span class="o">.</span><span class="n">n_columns</span><span class="p">,</span> <span class="n">n_features</span><span class="p">))</span>
@@ -523,9 +549,11 @@
         <span class="n">values</span><span class="p">[(</span><span class="n">plates</span> <span class="o">==</span> <span class="n">plate</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">is_control</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">columns</span> <span class="o">==</span> <span class="n">control_columns</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])]</span> <span class="o">+=</span> <span class="p">(</span>
             <span class="n">offset</span>
         <span class="p">)</span>
-    <span class="n">outer</span> <span class="o">=</span> <span class="o">~</span><span class="n">wells</span><span class="p">[</span><span class="s2">"Metadata_Compound"</span><span class="p">]</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">np</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span>
-        <span class="n">columns</span><span class="p">,</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">columns</span><span class="p">[</span><span class="o">~</span><span class="n">is_control</span><span class="p">]))</span>
-    <span class="p">)</span>
+    <span class="c1"># the outer wells: in use (every well here is) and in a column that holds no</span>
+    <span class="c1"># compound well, as `cytodxrx.corrections.control_columns` picks them; by</span>
+    <span class="c1"># role and position, not by name, so a control listed as DMSO is outer too</span>
+    <span class="n">is_compound</span> <span class="o">=</span> <span class="p">(</span><span class="n">wells</span><span class="p">[</span><span class="n">ROLE</span><span class="p">]</span> <span class="o">==</span> <span class="n">Role</span><span class="o">.</span><span class="n">COMPOUND</span><span class="o">.</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+    <span class="n">outer</span> <span class="o">=</span> <span class="o">~</span><span class="n">np</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">columns</span><span class="p">,</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">columns</span><span class="p">[</span><span class="n">is_compound</span><span class="p">])))</span>
     <span class="n">values</span><span class="p">[</span><span class="n">outer</span><span class="p">]</span> <span class="o">+=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">scale</span><span class="o">=</span><span class="n">planted</span><span class="o">.</span><span class="n">control_interior_offset</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">n_features</span><span class="p">)</span>
 
     <span class="n">log_count</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">500</span><span class="p">),</span> <span class="mf">0.25</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">n_wells</span><span class="p">)</span>
@@ -536,6 +564,7 @@
     <span class="n">plate_center</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">scale</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">unique_plates</span><span class="p">),</span> <span class="n">n_features</span><span class="p">))</span>
     <span class="n">plate_scale</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">unique_plates</span><span class="p">),</span> <span class="n">n_features</span><span class="p">))</span>
     <span class="n">plate_index</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">unique_plates</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">plate</span><span class="p">)</span> <span class="k">for</span> <span class="n">plate</span> <span class="ow">in</span> <span class="n">plates</span><span class="p">])</span>
+    <span class="n">artifact</span> <span class="o">=</span> <span class="n">values</span> <span class="o">-</span> <span class="n">clean</span>
     <span class="n">values</span> <span class="o">=</span> <span class="n">values</span> <span class="o">*</span> <span class="n">plate_scale</span><span class="p">[</span><span class="n">plate_index</span><span class="p">]</span> <span class="o">+</span> <span class="n">plate_center</span><span class="p">[</span><span class="n">plate_index</span><span class="p">]</span>
 
     <span class="n">features</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"f</span><span class="si">{</span><span class="n">k</span><span class="si">:</span><span class="s2">02d</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_features</span><span class="p">)]</span>
@@ -552,6 +581,8 @@
             <span class="s2">"amplitude"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">amplitude</span><span class="p">[</span><span class="n">layout</span><span class="p">]</span> <span class="k">for</span> <span class="n">layout</span> <span class="ow">in</span> <span class="n">unique_layouts</span><span class="p">]),</span>
             <span class="s2">"slope"</span><span class="p">:</span> <span class="n">slope</span><span class="p">,</span>
             <span class="s2">"plate_scale"</span><span class="p">:</span> <span class="n">plate_scale</span><span class="p">,</span>
+            <span class="s2">"compound_effect"</span><span class="p">:</span> <span class="n">compound_effect</span><span class="p">,</span>
+            <span class="s2">"artifact"</span><span class="p">:</span> <span class="n">artifact</span><span class="p">,</span>
         <span class="p">},</span>
     <span class="p">)</span></div>
 
@@ -634,7 +665,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=5b6a99c2"></script>
+</div><script src="../../_static/documentation_options.js?v=edf43193"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
