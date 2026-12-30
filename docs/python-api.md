@@ -138,3 +138,10 @@ The command line (`cytodxrx inspect`, `discover`, `apply`) calls these functions
 .. automodule:: cytodxrx.simulation
    :members:
 ```
+
+## Benchmark
+
+```{eval-rst}
+.. automodule:: cytodxrx.benchmark
+   :members:
+```
