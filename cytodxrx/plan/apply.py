@@ -22,7 +22,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from cytodxrx import __version__
-from cytodxrx.atomic_files import staging_path, write_atomically
+from cytodxrx.atomic_files import (
+    final_mode,
+    move_into_place,
+    staging_path,
+    write_atomically,
+)
 from cytodxrx.correction_table import (
     KEY_COLUMNS,
     add_correction_table,
@@ -169,7 +174,7 @@ def apply_correction_plan_to_parquet(
                     pa.Table.from_pandas(frame, schema=schema, preserve_index=False)
                 )
                 written += len(frame)
-        partial.replace(output_path)
+        move_into_place(partial, output_path)
     finally:
         partial.unlink(missing_ok=True)
     provenance["rows"] = written
@@ -276,12 +281,14 @@ def publish_with_provenance(
     output_path = Path(output_path)
     target = provenance_path(output_path)
     staged_provenance = staging_path(target)
-    if output_path.exists():
-        Path(staged_output).chmod(output_path.stat().st_mode & 0o7777)
     try:
         staged_provenance.write_text(
             json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
         )
+        # both files are written before they get their final permissions, so a
+        # read-only output or provenance file can still be replaced
+        staged_provenance.chmod(final_mode(target))
+        Path(staged_output).chmod(final_mode(output_path))
         target.unlink(missing_ok=True)
         os.replace(staged_output, output_path)
         os.replace(staged_provenance, target)

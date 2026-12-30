@@ -49,7 +49,7 @@ Approve a plan only from the report in the same folder.
 
 A run never replaces or deletes a file outside its own folder.
 Running `discover` again keeps the earlier runs as they were, a plan a person has already edited among them, and two runs into the same output folder do not meet.
-The plan is written last, in one step, so a run folder without `correction_plan.yaml` is a run that stopped early: nothing can be approved from it, and it can be deleted.
+The plan is written last, in one step, so a run folder without `correction_plan.yaml` is a run that is still going or that stopped early: nothing can be approved from it, and once no `discover` is running it can be deleted.
 Earlier runs are kept until a person deletes them.
 
 ## Rules

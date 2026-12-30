@@ -121,13 +121,15 @@ From the command line:
 
 ```bash
 uv run cytodxrx inspect demo/experiment.yaml
-# discover prints the plan it wrote: demo/out/<run_id>/correction_plan.yaml
+# discover writes into a new folder of its run, demo/out/<run_id>/, and prints
+# the plan's path; run folders sort by time, so the last plan is the newest run
 uv run cytodxrx discover demo/experiment.yaml --output-dir demo/out
-uv run cytodxrx apply demo/out/<run_id>/correction_plan.yaml demo/profiles.parquet --output demo/corrected.parquet
+plan=$(ls demo/out/*/correction_plan.yaml | tail -n 1)
+uv run cytodxrx apply "$plan" demo/profiles.parquet --output demo/corrected.parquet
 
 # single cells: the same command; a parquet file is read and written in batches,
 # so a file larger than memory works
-uv run cytodxrx apply demo/out/<run_id>/correction_plan.yaml cells.parquet --output cells_corrected.parquet
+uv run cytodxrx apply "$plan" cells.parquet --output cells_corrected.parquet
 ```
 
 The [example notebook](docs/examples/simulated_experiment.ipynb) walks through each step.

@@ -455,6 +455,38 @@ def test_apply_writes_the_output_its_name_asks_for(
     assert sorted(p.name for p in tmp_path.iterdir()) == [name, sidecar.name]
 
 
+def _apply_parquet_in_python(plan_path: Path, profiles: Path, output: Path) -> None:
+    apply_correction_plan_to_parquet(plan_path, profiles, output)
+
+
+def _apply_parquet_on_the_command_line(
+    plan_path: Path, profiles: Path, output: Path
+) -> None:
+    assert main(["apply", str(plan_path), str(profiles), "--output", str(output)]) == 0
+
+
+@pytest.mark.parametrize(
+    "apply", [_apply_parquet_in_python, _apply_parquet_on_the_command_line]
+)
+def test_a_read_only_output_is_replaced_and_stays_read_only(
+    discovered: Path, tmp_path: Path, apply: Callable[[Path, Path, Path], None]
+) -> None:
+    # The folder lets the output be replaced, so a read-only output and its
+    # provenance are written anew, and keep their permissions.
+    output = tmp_path / "corrected.parquet"
+    sidecar = Path(f"{output}.provenance.json")
+    plan_path = _run(discovered) / "correction_plan.yaml"
+    profiles = discovered / "profiles.parquet"
+    _apply_parquet_on_the_command_line(plan_path, profiles, output)
+    output.write_bytes(b"stale")
+    output.chmod(0o444)
+    sidecar.chmod(0o444)
+    apply(plan_path, profiles, output)
+    pd.testing.assert_frame_equal(pd.read_parquet(output), pd.read_parquet(profiles))
+    assert output.stat().st_mode & 0o777 == 0o444
+    assert sidecar.stat().st_mode & 0o777 == 0o444
+
+
 def _fail_on_dumps(*args: object, **kwargs: object) -> str:
     raise OSError("disk full")
 

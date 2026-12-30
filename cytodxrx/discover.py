@@ -14,9 +14,9 @@ Each run has its own ``run_id``: the time it started and a random part, written
 in the plan and shown in the report. A run never replaces or deletes a file
 outside its folder, so a plan a person has edited is kept when discover runs
 again, and two runs into the same output folder do not meet. The plan is
-written last, in one step, so a run folder without a plan is a run that
-stopped early; it can be deleted. Old runs are kept until a person deletes
-them.
+written last, in one step, so a run folder without a plan is a run that is
+still going or that stopped early; once no discover is running, it can be
+deleted. Old runs are kept until a person deletes them.
 
 A correction is applied before the next one is fitted, and proposed in the plan,
 when its test finds the artifact and the design can separate it from biology.

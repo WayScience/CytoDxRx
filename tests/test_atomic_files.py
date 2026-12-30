@@ -1,4 +1,4 @@
-"""Tests for writing files in one step and locking a folder."""
+"""Tests for writing files in one step."""
 
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ from cytodxrx.atomic_files import (
 )
 
 
-@pytest.mark.parametrize("mode", [0o600, 0o640, 0o664], ids=oct)
+@pytest.mark.parametrize("mode", [0o444, 0o600, 0o640, 0o664], ids=oct)
 def test_a_replaced_file_keeps_its_permissions(tmp_path: Path, mode: int) -> None:
     path = tmp_path / "correction_plan.yaml"
     path.write_text("old")
