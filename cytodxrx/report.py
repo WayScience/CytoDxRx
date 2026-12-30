@@ -171,27 +171,28 @@ def _header(result: "DiscoveryResult") -> list[str]:
             for entry in plan.entries
         ]
     )
+    run_id = html.escape(str(plan.run_id))
+    version = html.escape(plan.software_version)
+    adjustment = html.escape(rules.get("cell_count_adjustment", "none"))
+    n_plates = len(plan.experiment["plates"])
+    header = f"""<!doctype html><html><head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>CytoDxRx report</title><style>{_STYLE}</style></head><body>
+<h1>CytoDxRx report</h1>
+<p>Run <code>{run_id}</code>. This report belongs to the
+<code>correction_plan.yaml</code> with the same <code>run_id</code>; if they
+differ, run discover again.</p>
+<p>CytoDxRx {version}; {plan.experiment["wells"]} wells on {n_plates} plates,
+{plan.experiment["features"]} features. A test finds an artifact when its p-value
+is below {rules["significance_level"]} ({rules["n_permutations"]} permutations).</p>
+<p>Cell count adjustment: <strong>{adjustment}</strong>. Adjusting for cell count
+is off by default, because a compound's effect on cell number is often its
+biology; turn it on with <code>cell_count_adjustment</code> in the experiment
+file, knowing its flaws (see the cell_count section).</p>
+<p>Approve or reject each entry by changing its <code>status</code> in
+<code>correction_plan.yaml</code>, then run <code>cytodxrx apply</code>.</p>"""
     parts = [
-        "<!doctype html><html><head><meta charset='utf-8'>",
-        "<meta name='viewport' content='width=device-width, initial-scale=1'>",
-        f"<title>CytoDxRx report</title><style>{_STYLE}</style></head><body>",
-        "<h1>CytoDxRx report</h1>",
-        f"<p>Run <code>{html.escape(str(plan.run_id))}</code>. This report belongs "
-        "to the <code>correction_plan.yaml</code> with the same <code>run_id</code>; "
-        "if they differ, run discover again.</p>",
-        f"<p>CytoDxRx {html.escape(plan.software_version)}; "
-        f"{plan.experiment['wells']} wells on {len(plan.experiment['plates'])} plates, "
-        f"{plan.experiment['features']} features. A test finds an artifact when its "
-        f"p-value is below {rules['significance_level']} "
-        f"({rules['n_permutations']} permutations).</p>",
-        "<p>Cell count adjustment: "
-        f"<strong>{html.escape(rules.get('cell_count_adjustment', 'none'))}</strong>. "
-        "Adjusting for cell count is off by default, because a compound's effect on "
-        "cell number is often its biology; turn it on with "
-        "<code>cell_count_adjustment</code> in the experiment file, knowing its "
-        "flaws (see the cell_count section).</p>",
-        "<p>Approve or reject each entry by changing its <code>status</code> in "
-        "<code>correction_plan.yaml</code>, then run <code>cytodxrx apply</code>.</p>",
+        header,
         "<h2>Entries</h2>",
         _table(summary),
     ]
