@@ -1,6 +1,6 @@
 # The correction plan file
 
-`cytodxrx discover` writes a correction plan file, `correction_plan.yaml`, next to the correction tables (`corrections/`), the inspection (`inspection.json`) and the report (`report.html`).
+`cytodxrx discover` writes a correction plan file, `correction_plan.yaml`, into a new folder of its run, `<output-dir>/<run_id>/`, next to the correction tables (`corrections/`), the inspection (`inspection.json`) and the report (`report.html`).
 A person reads the report, changes the `status` of entries, and `cytodxrx apply` uses only the approved entries.
 
 ```yaml
@@ -33,7 +33,7 @@ entries:
       description: correlation between each held-out plate layout's compound profiles and ...
       tested: true
     correction_table:
-      path: corrections/20261217T153045Z-1a2b3c4d/tilt.parquet
+      path: corrections/tilt.parquet  # relative to the plan
       sha256: 5f1c...                 # apply stops if the file changed
       corrected_features: 2587
     notes: [tilt fitted on 8579 compound wells in 9 plate layouts]
@@ -44,14 +44,13 @@ There is one entry per tested artifact, in the correction order.
 ## One run, one plan
 
 Each `discover` run has a `run_id`: the time it started and a random part.
-The plan records it, the report shows it at the top, and the run's tables are in `corrections/<run_id>/`.
-Approve a plan only from the report with the same `run_id`.
+The plan records it, the report shows it at the top, and the run writes everything into a new folder named by it, `<output-dir>/<run_id>/`.
+Approve a plan only from the report in the same folder.
 
-A run writes its tables to its own folder and stages the report, the inspection and the plan.
-Only when all are written does it move them into place, the plan last, and delete the tables of earlier runs.
-A run that stops early leaves the previous plan, its tables and its report as they were.
-A run holds a lock on the folder (`.cytodxrx-discover.lock`) from start to end, so a second run into the same folder stops at once instead of deleting the first run's tables.
-Files that are replaced keep their permissions.
+A run never replaces or deletes a file outside its own folder.
+Running `discover` again keeps the earlier runs as they were, a plan a person has already edited among them, and two runs into the same output folder do not meet.
+The plan is written last, in one step, so a run folder without `correction_plan.yaml` is a run that stopped early: nothing can be approved from it, and it can be deleted.
+Earlier runs are kept until a person deletes them.
 
 ## Rules
 

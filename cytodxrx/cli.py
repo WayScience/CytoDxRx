@@ -55,8 +55,7 @@ def _discover(arguments: argparse.Namespace) -> int:
             f"{entry.status}\n"
         )
     sys.stdout.write(
-        f"\nwrote {output_dir / 'correction_plan.yaml'} "
-        f"and {output_dir / 'report.html'}\n"
+        f"\nwrote {result.plan_path} and {result.run_dir / 'report.html'}\n"
         "read the report, set each status to approved or rejected, then run apply\n"
     )
     return 0
@@ -140,7 +139,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--output-dir",
         type=Path,
         default=None,
-        help="where to write (default: a cytodxrx folder next to the experiment file)",
+        help=(
+            "the folder that holds the runs; each run writes into a new folder in"
+            " it (default: a cytodxrx folder next to the experiment file)"
+        ),
     )
     discover.add_argument(
         "--include",

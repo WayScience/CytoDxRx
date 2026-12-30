@@ -6,8 +6,6 @@ from pathlib import Path
 import pytest
 
 from cytodxrx.atomic_files import (
-    FolderInUseError,
-    exclusive_lock,
     staging_folder,
     write_atomically,
 )
@@ -43,15 +41,3 @@ def test_a_staging_folder_keeps_the_name_and_is_removed(tmp_path: Path) -> None:
         assert staged.parent.parent == tmp_path
         staged.write_text("left behind")
     assert list(tmp_path.iterdir()) == []
-
-
-def test_a_lock_is_held_until_released(tmp_path: Path) -> None:
-    lock = tmp_path / ".lock"
-    with (
-        exclusive_lock(lock, "the folder"),
-        pytest.raises(FolderInUseError, match="the folder is in use"),
-        exclusive_lock(lock, "the folder"),
-    ):
-        pass
-    with exclusive_lock(lock, "the folder"):
-        pass

@@ -33,9 +33,9 @@ pytestmark = pytest.mark.large_data
 KEY = ["Metadata_Plate", "Metadata_Well"]
 
 
-def _approve_proposed(out: Path) -> Path:
+def _approve_proposed(run_dir: Path) -> Path:
     """Approve what discover proposed, as a person who agrees with it would."""
-    plan = out / "correction_plan.yaml"
+    plan = run_dir / "correction_plan.yaml"
     plan.write_text(plan.read_text().replace("status: proposed", "status: approved"))
     return plan
 
@@ -92,7 +92,7 @@ def test_validation_plates_keep_the_difference_between_cell_types(
     assert status["control_interior_offset"] == "rejected"
 
     corrected, _ = apply_correction_plan(
-        _approve_proposed(tmp_path / "out"), result.profiles
+        _approve_proposed(result.run_dir), result.profiles
     )
     platemaps = pd.concat(
         [
@@ -132,7 +132,7 @@ def test_screen_tilt_is_removed_and_replicates_still_agree(tmp_path: Path) -> No
     assert tilt.found
     assert tilt.status == "proposed"
     corrected, _ = apply_correction_plan(
-        _approve_proposed(tmp_path / "out"), result.profiles
+        _approve_proposed(result.run_dir), result.profiles
     )
     context = result.run.context
     compound = np.where(context.is_compound)[0]

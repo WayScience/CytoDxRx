@@ -1,31 +1,29 @@
 """The discover step: test for each artifact, fit corrections, write a plan.
 
 `discover_corrections` reads the experiment file and the profiles, grades the
-design (as inspect does), runs every correction in order, and writes:
+design (as inspect does), runs every correction in order, and writes into a new
+folder of its own, ``<output_dir>/<run_id>/``:
 
-- ``correction_plan.yaml``: one entry per artifact, for a person to approve;
-- ``corrections/<run_id>/<artifact>.parquet``: the correction table of each
-  fitted artifact;
+- ``corrections/<artifact>.parquet``: the correction table of each fitted
+  artifact;
 - ``inspection.json``: the inspection of the design;
-- ``report.html``: the report a person reads before approving.
+- ``report.html``: the report a person reads before approving;
+- ``correction_plan.yaml``: one entry per artifact, for a person to approve.
 
-Each run has its own ``run_id``, written in the plan and shown in the report.
-A run writes its tables to a folder of its own and stages the report, the
-inspection and the plan; only when all are written does it move them into
-place, the plan last. A run that stops early leaves the previous plan, its
-tables and its report as they were. A complete run deletes the tables of
-earlier runs. A run holds a lock on the folder (``.cytodxrx-discover.lock``)
-from start to end, so a second run into the same folder stops at once instead
-of deleting the tables of the first.
+Each run has its own ``run_id``: the time it started and a random part, written
+in the plan and shown in the report. A run never replaces or deletes a file
+outside its folder, so a plan a person has edited is kept when discover runs
+again, and two runs into the same output folder do not meet. The plan is
+written last, in one step, so a run folder without a plan is a run that
+stopped early; it can be deleted. Old runs are kept until a person deletes
+them.
 
 A correction is applied before the next one is fitted, and proposed in the plan,
 when its test finds the artifact and the design can separate it from biology.
 """
 
 import os
-import re
 import secrets
-import shutil
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,7 +31,6 @@ from pathlib import Path
 import pandas as pd
 
 from cytodxrx import __version__
-from cytodxrx.atomic_files import exclusive_lock, staging_path
 from cytodxrx.correction import Evidence
 from cytodxrx.correction_pipeline import CorrectionRun, found, run_corrections
 from cytodxrx.correction_registry import CORRECTION_ORDER
@@ -49,9 +46,7 @@ from cytodxrx.inspect_design import (
 )
 from cytodxrx.plan.correction_plan import (
     CorrectionPlan,
-    CorrectionPlanError,
     PlanEntry,
-    read_correction_plan,
     write_correction_plan,
 )
 from cytodxrx.profiles_io import read_profiles
@@ -70,10 +65,7 @@ CELL_COUNT_ASSUMPTIONS = {
 }
 
 
-_RUN_ID_PATTERN = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{8}")
-"""A run identifier: the UTC time the run started and 8 random hex digits."""
 TABLE_FOLDER = "corrections"
-LOCK_FILE = ".cytodxrx-discover.lock"
 PLAN_FILE = "correction_plan.yaml"
 
 
@@ -91,15 +83,21 @@ class DiscoveryResult:
         The inspection of the design.
     profiles : pandas.DataFrame
         The profiles that were read.
-    output_dir : pathlib.Path
-        Where the files were written.
+    run_dir : pathlib.Path
+        The run's own folder, ``<output_dir>/<run_id>``, where the files were
+        written.
     """
 
     plan: CorrectionPlan
     run: CorrectionRun
     inspection: dict
     profiles: pd.DataFrame
-    output_dir: Path
+    run_dir: Path
+
+    @property
+    def plan_path(self) -> Path:
+        """The correction plan file of the run, to edit and pass to apply."""
+        return self.run_dir / PLAN_FILE
 
 
 def _grades(
@@ -147,28 +145,6 @@ def _new_run_id() -> str:
     return f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{secrets.token_hex(4)}"
 
 
-def _delete_other_runs(output_dir: Path, run_id: str) -> None:
-    """Delete the table folders of runs other than ``run_id``."""
-    tables = output_dir / TABLE_FOLDER
-    if not tables.is_dir():
-        return
-    for folder in tables.iterdir():
-        if (
-            folder.is_dir()
-            and folder.name != run_id
-            and _RUN_ID_PATTERN.fullmatch(folder.name)
-        ):
-            shutil.rmtree(folder)
-
-
-def _published_run_id(output_dir: Path) -> str | None:
-    """Return the run_id of the plan in ``output_dir``; None if there is none."""
-    try:
-        return read_correction_plan(output_dir / PLAN_FILE).run_id
-    except (OSError, CorrectionPlanError):
-        return None
-
-
 def _relative(path: Path, start: Path) -> str:
     """Return ``path`` relative to ``start`` if possible, else absolute."""
     try:
@@ -190,7 +166,8 @@ def discover_corrections(
     experiment_file : cytodxrx.experiment_file.ExperimentFile
         The experiment file; it must name the profiles.
     output_dir : str or pathlib.Path
-        The folder to write into; it is created if needed.
+        The folder that holds the runs; it is created if needed. The run writes
+        into a new folder in it, named by its ``run_id``.
     include : tuple of str, optional
         Artifacts to apply and propose even if their test does not find them
         (they must still be identifiable).
@@ -200,14 +177,12 @@ def discover_corrections(
     Returns
     -------
     DiscoveryResult
-        The plan, the run, the inspection and the profiles.
+        The plan, the run, the inspection, the profiles and the run's folder.
 
     Raises
     ------
     ValueError
         If an artifact in ``include`` or ``exclude`` is unknown.
-    cytodxrx.atomic_files.FolderInUseError
-        If another discover run is writing to ``output_dir``.
     """
     unknown = sorted((set(include) | set(exclude)) - set(CORRECTION_ORDER))
     if unknown:
@@ -217,32 +192,24 @@ def discover_corrections(
         raise ValueError(msg)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    with exclusive_lock(output_dir / LOCK_FILE, f"the folder {output_dir}"):
-        run_id = _new_run_id()
-        try:
-            result = _discover(
-                experiment_file, output_dir, run_id, include=include, exclude=exclude
-            )
-        except BaseException:
-            # a run whose plan was not published leaves nothing of its own
-            # behind; one whose plan was keeps its tables
-            if _published_run_id(output_dir) != run_id:
-                shutil.rmtree(output_dir / TABLE_FOLDER / run_id, ignore_errors=True)
-            raise
-        _delete_other_runs(output_dir, run_id)
-    return result
+    run_id = _new_run_id()
+    run_dir = output_dir / run_id
+    # a new folder, never an existing one: the random part makes two runs that
+    # start in the same second differ, and mkdir refuses a folder that exists
+    run_dir.mkdir()
+    return _discover(experiment_file, run_dir, run_id, include=include, exclude=exclude)
 
 
 def _discover(
     experiment_file: ExperimentFile,
-    output_dir: Path,
+    run_dir: Path,
     run_id: str,
     *,
     include: tuple[str, ...],
     exclude: tuple[str, ...],
 ) -> DiscoveryResult:
     """Run discover as `discover_corrections` describes, for one run."""
-    run_tables = output_dir / TABLE_FOLDER / run_id
+    run_tables = run_dir / TABLE_FOLDER
     experiment = experiment_from_file(experiment_file)
     profiles = read_profiles(experiment_file.profiles)
     features = experiment.check_profiles(profiles)
@@ -286,7 +253,7 @@ def _discover(
         if result.shift is not None:
             path = run_tables / f"{name}.parquet"
             checksum = write_correction_table(run.correction_table(name), path)
-            relative = path.relative_to(output_dir)
+            relative = path.relative_to(run_dir)
             table = {
                 "path": relative.as_posix(),
                 "sha256": checksum,
@@ -314,7 +281,7 @@ def _discover(
 
     plan = CorrectionPlan(
         software_version=__version__,
-        experiment_file=_relative(experiment_file.path, output_dir),
+        experiment_file=_relative(experiment_file.path, run_dir),
         experiment={
             "plate_format": [
                 experiment.plate_format.n_rows,
@@ -333,21 +300,9 @@ def _discover(
         entries=entries,
         run_id=run_id,
     )
-    result = DiscoveryResult(plan, run, inspection, profiles, output_dir)
-    # stage the report, the inspection and the plan, then move them into place
-    # in that order: the plan is what a person approves, so it comes last
-    staged = {}
-    try:
-        for name, write in (
-            ("report.html", lambda path: write_report(result, path)),
-            ("inspection.json", lambda path: write_inspection(inspection, path)),
-            (PLAN_FILE, lambda path: write_correction_plan(plan, path)),
-        ):
-            staged[name] = staging_path(output_dir / name)
-            write(staged[name])
-        for name, path in staged.items():
-            os.replace(path, output_dir / name)
-    finally:
-        for path in staged.values():
-            path.unlink(missing_ok=True)
+    result = DiscoveryResult(plan, run, inspection, profiles, run_dir)
+    # the plan is what a person approves, so it is written last, in one step
+    write_report(result, run_dir / "report.html")
+    write_inspection(inspection, run_dir / "inspection.json")
+    write_correction_plan(plan, result.plan_path)
     return result

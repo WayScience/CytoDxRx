@@ -53,7 +53,7 @@ def run_toy_example(folder: Path) -> dict:
     )
     inspection = inspect_experiment(experiment)
     result = discover_corrections(experiment, folder / "out")
-    plan = folder / "out" / "correction_plan.yaml"
+    plan = result.plan_path
     plan.write_text(plan.read_text().replace("status: proposed", "status: approved"))
     corrected, _ = apply_correction_plan(plan, result.profiles)
     platemap = pd.read_csv(folder / "platemaps" / "layout_0.csv")
