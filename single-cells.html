@@ -265,7 +265,9 @@ After <code class="docutils literal notranslate"><span class="pre">apply</span><
 <p><code class="docutils literal notranslate"><span class="pre">cytodxrx</span> <span class="pre">apply</span></code> takes single-cell profiles the same way as well profiles: any table keyed on <code class="docutils literal notranslate"><span class="pre">Metadata_Plate</span></code> and <code class="docutils literal notranslate"><span class="pre">Metadata_Well</span></code>.
 Fit the corrections on well-level profiles (<code class="docutils literal notranslate"><span class="pre">discover</span></code>), then apply the plan to the cells.</p>
 <p>When the input and the output are both one parquet file, <code class="docutils literal notranslate"><span class="pre">apply</span></code> reads and writes it in batches of 100,000 rows, so a single-cell file larger than memory can be corrected:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cytodxrx<span class="w"> </span>apply<span class="w"> </span>out/correction_plan.yaml<span class="w"> </span>cells.parquet<span class="w"> </span>--output<span class="w"> </span>cells_corrected.parquet
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># the plan of the newest run in out/ (run folders sort by time)</span>
+<span class="nv">plan</span><span class="o">=</span><span class="k">$(</span>ls<span class="w"> </span>out/*/correction_plan.yaml<span class="w"> </span><span class="p">|</span><span class="w"> </span>tail<span class="w"> </span>-n<span class="w"> </span><span class="m">1</span><span class="k">)</span>
+cytodxrx<span class="w"> </span>apply<span class="w"> </span><span class="s2">"</span><span class="nv">$plan</span><span class="s2">"</span><span class="w"> </span>cells.parquet<span class="w"> </span>--output<span class="w"> </span>cells_corrected.parquet
 </pre></div>
 </div>
 <p>From Python, <code class="docutils literal notranslate"><span class="pre">cytodxrx.plan.apply.apply_correction_plan_to_parquet</span></code> does the same with a chosen batch size.
@@ -322,7 +324,7 @@ A cell whose plate and well have no correction (a well that was not in the well-
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=edf43193"></script>
+</div><script src="_static/documentation_options.js?v=0130173d"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

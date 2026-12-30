@@ -262,6 +262,7 @@
 <span class="sd">"""</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">io</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -409,7 +410,8 @@
 <span class="sd">    path : str or pathlib.Path</span>
 <span class="sd">        The parquet file.</span>
 <span class="sd">    checksum : str, optional</span>
-<span class="sd">        The expected SHA-256 checksum; a different file is an error.</span>
+<span class="sd">        The expected SHA-256 checksum; a different file is an error. The file</span>
+<span class="sd">        is read once, and the bytes that were checked are the bytes decoded.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -421,10 +423,13 @@
 <span class="sd">    cytodxrx.exceptions.ExperimentError</span>
 <span class="sd">        If the checksum differs or the table is not a correction table.</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">checksum</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">file_checksum</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="o">!=</span> <span class="n">checksum</span><span class="p">:</span>
+    <span class="c1"># hash and decode the same bytes, so a file replaced after the check cannot</span>
+    <span class="c1"># be used under the checksum the plan approved</span>
+    <span class="n">data</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">checksum</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span> <span class="o">!=</span> <span class="n">checksum</span><span class="p">:</span>
         <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> has changed since the correction plan was written"</span>
         <span class="k">raise</span> <span class="n">ExperimentError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
-    <span class="n">table</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">(</span><span class="n">io</span><span class="o">.</span><span class="n">BytesIO</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
     <span class="n">check_correction_table</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">table</span></div>
 
@@ -512,7 +517,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=edf43193"></script>
+</div><script src="../../_static/documentation_options.js?v=0130173d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

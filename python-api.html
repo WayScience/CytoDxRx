@@ -325,14 +325,15 @@ experiment file names a label column.</p></li>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>experiment_file</strong> (<a class="reference internal" href="#cytodxrx.experiment_file.ExperimentFile" title="cytodxrx.experiment_file.ExperimentFile"><em>cytodxrx.experiment_file.ExperimentFile</em></a>) – The experiment file; it must name the profiles.</p></li>
-<li><p><strong>output_dir</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The folder to write into; it is created if needed.</p></li>
+<li><p><strong>output_dir</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The folder that holds the runs; it is created if needed. The run writes
+into a new folder in it, named by its <code class="docutils literal notranslate"><span class="pre">run_id</span></code>.</p></li>
 <li><p><strong>include</strong> (<em>tuple</em><em> of </em><em>str</em><em>, </em><em>optional</em>) – Artifacts to apply and propose even if their test does not find them
 (they must still be identifiable).</p></li>
 <li><p><strong>exclude</strong> (<em>tuple</em><em> of </em><em>str</em><em>, </em><em>optional</em>) – Artifacts not to test or fit.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The plan, the run, the inspection and the profiles.</p>
+<dd class="field-even"><p>The plan, the run, the inspection, the profiles and the run’s folder.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#cytodxrx.discover.DiscoveryResult" title="cytodxrx.discover.DiscoveryResult">DiscoveryResult</a></p>
@@ -3040,18 +3041,27 @@ kind. By default every well is of one kind.</p></li>
 <span id="plans-tables-and-apply"></span><h2>Plans, tables and apply<a class="headerlink" href="#module-cytodxrx.discover" title="Link to this heading">¶</a></h2>
 <p>The discover step: test for each artifact, fit corrections, write a plan.</p>
 <p><cite>discover_corrections</cite> reads the experiment file and the profiles, grades the
-design (as inspect does), runs every correction in order, and writes:</p>
+design (as inspect does), runs every correction in order, and writes into a new
+folder of its own, <code class="docutils literal notranslate"><span class="pre">&lt;output_dir&gt;/&lt;run_id&gt;/</span></code>:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">correction_plan.yaml</span></code>: one entry per artifact, for a person to approve;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">corrections/&lt;artifact&gt;.parquet</span></code>: the correction table of each fitted artifact;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">corrections/&lt;artifact&gt;.parquet</span></code>: the correction table of each fitted
+artifact;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">inspection.json</span></code>: the inspection of the design;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">report.html</span></code>: the report a person reads before approving.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">report.html</span></code>: the report a person reads before approving;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">correction_plan.yaml</span></code>: one entry per artifact, for a person to approve.</p></li>
 </ul>
+<p>Each run has its own <code class="docutils literal notranslate"><span class="pre">run_id</span></code>: the time it started and a random part, written
+in the plan and shown in the report. A run never replaces or deletes a file
+outside its folder, so a plan a person has edited is kept when discover runs
+again, and two runs into the same output folder do not meet. The plan is
+written last, in one step, so a run folder without a plan is a run that is
+still going or that stopped early; once no discover is running, it can be
+deleted. Old runs are kept until a person deletes them.</p>
 <p>A correction is applied before the next one is fitted, and proposed in the plan,
 when its test finds the artifact and the design can separate it from biology.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="cytodxrx.discover.DiscoveryResult">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.discover.</span></span><span class="sig-name descname"><span class="pre">DiscoveryResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">plan</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="cytodxrx.plan.correction_plan.CorrectionPlan"><span class="pre">CorrectionPlan</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction_pipeline.CorrectionRun" title="cytodxrx.correction_pipeline.CorrectionRun"><span class="pre">CorrectionRun</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">inspection</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profiles</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DataFrame</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Path</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/cytodxrx/discover.html#DiscoveryResult"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.discover.DiscoveryResult" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.discover.</span></span><span class="sig-name descname"><span class="pre">DiscoveryResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">plan</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="cytodxrx.plan.correction_plan.CorrectionPlan"><span class="pre">CorrectionPlan</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction_pipeline.CorrectionRun" title="cytodxrx.correction_pipeline.CorrectionRun"><span class="pre">CorrectionRun</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">inspection</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profiles</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DataFrame</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Path</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/cytodxrx/discover.html#DiscoveryResult"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.discover.DiscoveryResult" title="Link to this definition">¶</a></dt>
 <dd><p>What <cite>discover_corrections</cite> produced.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cytodxrx.discover.DiscoveryResult.plan">
@@ -3098,14 +3108,21 @@ when its test finds the artifact and the design can separate it from biology.</p
 </dd></dl>
 
 <dl class="py attribute">
-<dt class="sig sig-object py" id="cytodxrx.discover.DiscoveryResult.output_dir">
-<span class="sig-name descname"><span class="pre">output_dir</span></span><a class="headerlink" href="#cytodxrx.discover.DiscoveryResult.output_dir" title="Link to this definition">¶</a></dt>
-<dd><p>Where the files were written.</p>
+<dt class="sig sig-object py" id="cytodxrx.discover.DiscoveryResult.run_dir">
+<span class="sig-name descname"><span class="pre">run_dir</span></span><a class="headerlink" href="#cytodxrx.discover.DiscoveryResult.run_dir" title="Link to this definition">¶</a></dt>
+<dd><p>The run’s own folder, <code class="docutils literal notranslate"><span class="pre">&lt;output_dir&gt;/&lt;run_id&gt;</span></code>, where the files were
+written.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>pathlib.Path</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="cytodxrx.discover.DiscoveryResult.plan_path">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">plan_path</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Path</span></span><a class="headerlink" href="#cytodxrx.discover.DiscoveryResult.plan_path" title="Link to this definition">¶</a></dt>
+<dd><p>The correction plan file of the run, to edit and pass to apply.</p>
 </dd></dl>
 
 </dd></dl>
@@ -3125,6 +3142,14 @@ that come before it in the correction order are those.
 Otherwise its table does not fit the approved corrections, and discover must
 be run again with that choice.</p></li>
 </ul>
+<p>Each discover run has a <code class="docutils literal notranslate"><span class="pre">run_id</span></code>, written in the plan and shown in the report,
+so a person can tell that the report they read belongs to the plan they edit.</p>
+<dl class="py data">
+<dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.FORMAT_VERSION">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">FORMAT_VERSION</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></span><a class="headerlink" href="#cytodxrx.plan.correction_plan.FORMAT_VERSION" title="Link to this definition">¶</a></dt>
+<dd><p>The version that is written; version 1, a plan without <code class="docutils literal notranslate"><span class="pre">run_id</span></code>, is still read.</p>
+</dd></dl>
+
 <dl class="py exception">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.CorrectionPlanError">
 <span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">CorrectionPlanError</span></span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#CorrectionPlanError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.CorrectionPlanError" title="Link to this definition">¶</a></dt>
@@ -3240,7 +3265,7 @@ None when the artifact could not be fitted.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.CorrectionPlan">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">CorrectionPlan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">software_version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">experiment_file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">experiment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decision_rules</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry" title="cytodxrx.plan.correction_plan.PlanEntry"><span class="pre">PlanEntry</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#CorrectionPlan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">CorrectionPlan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">software_version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">experiment_file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">experiment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decision_rules</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry" title="cytodxrx.plan.correction_plan.PlanEntry"><span class="pre">PlanEntry</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#CorrectionPlan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="Link to this definition">¶</a></dt>
 <dd><p>A correction plan.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.CorrectionPlan.software_version">
@@ -3293,6 +3318,18 @@ None when the artifact could not be fitted.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>list of <a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry" title="cytodxrx.plan.correction_plan.PlanEntry">PlanEntry</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.CorrectionPlan.run_id">
+<span class="sig-name descname"><span class="pre">run_id</span></span><a class="headerlink" href="#cytodxrx.plan.correction_plan.CorrectionPlan.run_id" title="Link to this definition">¶</a></dt>
+<dd><p>The discover run that wrote the plan, its tables and its report; None
+for a version 1 plan, which has none.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str or None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -3359,7 +3396,8 @@ None when the artifact could not be fitted.</p>
 <dd class="field-odd"><p><strong>plan</strong> (<a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="cytodxrx.plan.correction_plan.CorrectionPlan"><em>CorrectionPlan</em></a>) – The plan.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The plan, with the keys in the documented order.</p>
+<dd class="field-even"><p>The plan, with the keys in the documented order; a plan without a
+<code class="docutils literal notranslate"><span class="pre">run_id</span></code> is written as version 1.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>dict</p>
@@ -3375,8 +3413,32 @@ None when the artifact could not be fitted.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>plan</strong> (<a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="cytodxrx.plan.correction_plan.CorrectionPlan"><em>CorrectionPlan</em></a>) – The plan.</p></li>
-<li><p><strong>path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The file to write.</p></li>
+<li><p><strong>path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The file to write; it is replaced in one step, so a reader never sees
+part of it.</p></li>
 </ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.read_correction_plan_snapshot">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">read_correction_plan_snapshot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="cytodxrx.plan.correction_plan.CorrectionPlan"><span class="pre">CorrectionPlan</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#read_correction_plan_snapshot"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.read_correction_plan_snapshot" title="Link to this definition">¶</a></dt>
+<dd><p>Read and check a correction plan, and return the checksum of what was read.</p>
+<p>The file is read once: the plan and the checksum come from the same bytes,
+so a file edited while it is being used cannot be recorded with a checksum
+of something that was not applied.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The YAML file.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The plan and the SHA-256 checksum of the bytes it was read from.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple of CorrectionPlan and str</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlanError" title="cytodxrx.plan.correction_plan.CorrectionPlanError"><strong>CorrectionPlanError</strong></a> – If the plan repeats a key or breaks a rule; see <cite>check_correction_plan</cite>.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -3477,7 +3539,8 @@ whether the file was changed.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The parquet file.</p></li>
-<li><p><strong>checksum</strong> (<em>str</em><em>, </em><em>optional</em>) – The expected SHA-256 checksum; a different file is an error.</p></li>
+<li><p><strong>checksum</strong> (<em>str</em><em>, </em><em>optional</em>) – The expected SHA-256 checksum; a different file is an error. The file
+is read once, and the bytes that were checked are the bytes decoded.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -3526,17 +3589,81 @@ its tables, and adds the approved correction tables, by plate and well, to
 well-level or single-cell profiles.
 <cite>apply_correction_plan_to_parquet</cite> does the same for a parquet file too large to
 read at once, one batch of rows at a time.
-Both return a provenance record: the plan, its checksum, and the entries and
-tables that were applied.</p>
+Both return a provenance record: the plan, its checksum, its run, and the
+entries and tables that were applied. The plan is read once, so what is applied
+and the checksum recorded come from the same bytes.
+<cite>publish_with_provenance</cite> moves a staged output and its provenance into place
+so that a provenance file never describes data it was not written with.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.plan.apply.check_output_is_not_input">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.apply.</span></span><span class="sig-name descname"><span class="pre">check_output_is_not_input</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">input_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="_modules/cytodxrx/plan/apply.html#check_output_is_not_input"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.apply.check_output_is_not_input" title="Link to this definition">¶</a></dt>
+<dd><p>Refuse an output path that is the input file.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>input_path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The input file.</p></li>
+<li><p><strong>output_path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The output file to write.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If both paths name the same file.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.plan.apply.provenance_path">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.apply.</span></span><span class="sig-name descname"><span class="pre">provenance_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Path</span></span></span><a class="reference internal" href="_modules/cytodxrx/plan/apply.html#provenance_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.apply.provenance_path" title="Link to this definition">¶</a></dt>
+<dd><p>Return where the provenance of a corrected file goes.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>output_path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The corrected file.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.provenance.json</span></code> next to it.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pathlib.Path</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.plan.apply.write_provenance">
 <span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.apply.</span></span><span class="sig-name descname"><span class="pre">write_provenance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provenance</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Path</span></span></span><a class="reference internal" href="_modules/cytodxrx/plan/apply.html#write_provenance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.apply.write_provenance" title="Link to this definition">¶</a></dt>
-<dd><p>Write the provenance next to a corrected file.</p>
+<dd><p>Write the provenance next to a corrected file, in one step.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>provenance</strong> (<em>dict</em>) – The provenance from <cite>apply_correction_plan</cite>.</p></li>
 <li><p><strong>output_path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The corrected file; the provenance goes to <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.provenance.json</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The provenance file.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pathlib.Path</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.plan.apply.publish_with_provenance">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.apply.</span></span><span class="sig-name descname"><span class="pre">publish_with_provenance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">staged_output</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">provenance</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Path</span></span></span><a class="reference internal" href="_modules/cytodxrx/plan/apply.html#publish_with_provenance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.apply.publish_with_provenance" title="Link to this definition">¶</a></dt>
+<dd><p>Move a staged corrected file and its provenance into place.</p>
+<p>The provenance is staged first. Then the old provenance file is removed, the
+output is moved into place, and the provenance is moved next to it. If this
+stops part way, the result is the old output and its provenance, or an
+output without provenance, never an output beside the provenance of another.
+This holds while one process at a time publishes to <code class="docutils literal notranslate"><span class="pre">output_path</span></code>.
+An output that is replaced keeps its permissions.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>staged_output</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The corrected file, written in full, in the folder of <code class="docutils literal notranslate"><span class="pre">output_path</span></code>.</p></li>
+<li><p><strong>provenance</strong> (<em>dict</em>) – The provenance of the corrected file.</p></li>
+<li><p><strong>output_path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – Where the corrected file goes.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -4374,6 +4501,112 @@ Tied values get distinct ranks in their order of appearance.</p>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><strong>ValueError</strong> – As <code class="docutils literal notranslate"><span class="pre">error</span></code>, if <code class="docutils literal notranslate"><span class="pre">table</span></code> is not a mapping, lacks a required key, or has
     a key that is neither required nor optional.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p id="module-cytodxrx.atomic_files">Write files so that a reader sees the old file or the new one, never a part.</p>
+<p>A file is written to a staging file of its own next to its final path, then
+moved there in one step (<cite>move_into_place</cite>). The staging file stays writable
+while it is written; just before the move it gets the permissions the file it
+replaces had, or those of a new file, so a read-only output can still be
+replaced where its folder allows it.</p>
+<dl class="py data">
+<dt class="sig sig-object py" id="cytodxrx.atomic_files.NEW_FILE_MODE">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.atomic_files.</span></span><span class="sig-name descname"><span class="pre">NEW_FILE_MODE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">438</span></span><a class="headerlink" href="#cytodxrx.atomic_files.NEW_FILE_MODE" title="Link to this definition">¶</a></dt>
+<dd><p>The mode of a new file before the umask, as <cite>open</cite> uses.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.atomic_files.staging_path">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.atomic_files.</span></span><span class="sig-name descname"><span class="pre">staging_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Path</span></span></span><a class="reference internal" href="_modules/cytodxrx/atomic_files.html#staging_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.atomic_files.staging_path" title="Link to this definition">¶</a></dt>
+<dd><p>Create an empty staging file next to a path and return it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The final path.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A new, empty file in the same folder, named <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.&lt;random&gt;.partial</span></code>
+and created exclusively, so it is neither an existing file nor another
+run’s. Only its owner can read and write it. The caller moves it to
+<code class="docutils literal notranslate"><span class="pre">path</span></code> with <cite>move_into_place</cite>, or deletes it.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pathlib.Path</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.atomic_files.final_mode">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.atomic_files.</span></span><span class="sig-name descname"><span class="pre">final_mode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">int</span></span></span><a class="reference internal" href="_modules/cytodxrx/atomic_files.html#final_mode"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.atomic_files.final_mode" title="Link to this definition">¶</a></dt>
+<dd><p>Return the permissions a file written to <code class="docutils literal notranslate"><span class="pre">path</span></code> should get.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The final path.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Those of the file at <code class="docutils literal notranslate"><span class="pre">path</span></code> if there is one, else those of a new file.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.atomic_files.move_into_place">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.atomic_files.</span></span><span class="sig-name descname"><span class="pre">move_into_place</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">staged</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Path</span></span></span><a class="reference internal" href="_modules/cytodxrx/atomic_files.html#move_into_place"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.atomic_files.move_into_place" title="Link to this definition">¶</a></dt>
+<dd><p>Give a written staging file its final permissions and move it to <code class="docutils literal notranslate"><span class="pre">path</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>staged</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The staging file, written in full, in the folder of <code class="docutils literal notranslate"><span class="pre">path</span></code>.</p></li>
+<li><p><strong>path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The final path; a file there is replaced in one step.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The final path.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pathlib.Path</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.atomic_files.staging_folder">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.atomic_files.</span></span><span class="sig-name descname"><span class="pre">staging_folder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator</span><span class="p"><span class="pre">[</span></span><span class="pre">Path</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/cytodxrx/atomic_files.html#staging_folder"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.atomic_files.staging_folder" title="Link to this definition">¶</a></dt>
+<dd><p>Give a staging path with the same name as <code class="docutils literal notranslate"><span class="pre">path</span></code>, in a folder of its own.</p>
+<p>Use it when a writer reads the file name, as pandas does to choose a
+compression from <code class="docutils literal notranslate"><span class="pre">.gz</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The final path.</p>
+</dd>
+<dt class="field-even">Yields<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>pathlib.Path</em> – <code class="docutils literal notranslate"><span class="pre">&lt;folder&gt;/&lt;name&gt;</span></code>, where <code class="docutils literal notranslate"><span class="pre">&lt;folder&gt;</span></code> is new, created exclusively next
+to <code class="docutils literal notranslate"><span class="pre">path</span></code>, and deleted with what is left in it on exit.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.atomic_files.write_atomically">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.atomic_files.</span></span><span class="sig-name descname"><span class="pre">write_atomically</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">bytes</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Path</span></span></span><a class="reference internal" href="_modules/cytodxrx/atomic_files.html#write_atomically"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.atomic_files.write_atomically" title="Link to this definition">¶</a></dt>
+<dd><p>Write a file in one step: through a staging file next to it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>path</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – The file to write; it is replaced if it exists.</p></li>
+<li><p><strong>data</strong> (<em>str</em><em> or </em><em>bytes</em>) – The contents; text is written as UTF-8.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The written file.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pathlib.Path</p>
 </dd>
 </dl>
 </dd></dl>
@@ -5258,9 +5491,11 @@ CytoDxRx found it).</p>
 <li><a class="reference internal" href="#cytodxrx.discover.DiscoveryResult.run"><code class="docutils literal notranslate"><span class="pre">DiscoveryResult.run</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.discover.DiscoveryResult.inspection"><code class="docutils literal notranslate"><span class="pre">DiscoveryResult.inspection</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.discover.DiscoveryResult.profiles"><code class="docutils literal notranslate"><span class="pre">DiscoveryResult.profiles</span></code></a></li>
-<li><a class="reference internal" href="#cytodxrx.discover.DiscoveryResult.output_dir"><code class="docutils literal notranslate"><span class="pre">DiscoveryResult.output_dir</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.discover.DiscoveryResult.run_dir"><code class="docutils literal notranslate"><span class="pre">DiscoveryResult.run_dir</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.discover.DiscoveryResult.plan_path"><code class="docutils literal notranslate"><span class="pre">DiscoveryResult.plan_path</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#cytodxrx.plan.correction_plan.FORMAT_VERSION"><code class="docutils literal notranslate"><span class="pre">FORMAT_VERSION</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlanError"><code class="docutils literal notranslate"><span class="pre">CorrectionPlanError</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry"><code class="docutils literal notranslate"><span class="pre">PlanEntry</span></code></a><ul>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry.technical_artifact"><code class="docutils literal notranslate"><span class="pre">PlanEntry.technical_artifact</span></code></a></li>
@@ -5280,6 +5515,7 @@ CytoDxRx found it).</p>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.experiment"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.experiment</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.decision_rules"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.decision_rules</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.entries"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.entries</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.run_id"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.run_id</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.approved"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.approved()</span></code></a></li>
 </ul>
 </li>
@@ -5287,6 +5523,7 @@ CytoDxRx found it).</p>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.correction_plan_from_dict"><code class="docutils literal notranslate"><span class="pre">correction_plan_from_dict()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.correction_plan_to_dict"><code class="docutils literal notranslate"><span class="pre">correction_plan_to_dict()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.write_correction_plan"><code class="docutils literal notranslate"><span class="pre">write_correction_plan()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.plan.correction_plan.read_correction_plan_snapshot"><code class="docutils literal notranslate"><span class="pre">read_correction_plan_snapshot()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.correction_table.TABLE_DTYPE"><code class="docutils literal notranslate"><span class="pre">TABLE_DTYPE</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.correction_table.build_correction_table"><code class="docutils literal notranslate"><span class="pre">build_correction_table()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.correction_table.check_correction_table"><code class="docutils literal notranslate"><span class="pre">check_correction_table()</span></code></a></li>
@@ -5294,7 +5531,10 @@ CytoDxRx found it).</p>
 <li><a class="reference internal" href="#cytodxrx.correction_table.write_correction_table"><code class="docutils literal notranslate"><span class="pre">write_correction_table()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.correction_table.read_correction_table"><code class="docutils literal notranslate"><span class="pre">read_correction_table()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.correction_table.add_correction_table"><code class="docutils literal notranslate"><span class="pre">add_correction_table()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.plan.apply.check_output_is_not_input"><code class="docutils literal notranslate"><span class="pre">check_output_is_not_input()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.plan.apply.provenance_path"><code class="docutils literal notranslate"><span class="pre">provenance_path()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.apply.write_provenance"><code class="docutils literal notranslate"><span class="pre">write_provenance()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.plan.apply.publish_with_provenance"><code class="docutils literal notranslate"><span class="pre">publish_with_provenance()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.report.build_report"><code class="docutils literal notranslate"><span class="pre">build_report()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.report.write_report"><code class="docutils literal notranslate"><span class="pre">write_report()</span></code></a></li>
 </ul>
@@ -5353,6 +5593,12 @@ CytoDxRx found it).</p>
 <li><a class="reference internal" href="#cytodxrx.corrections.quantile_matching.match_to_reference"><code class="docutils literal notranslate"><span class="pre">match_to_reference()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.config_checks.load_yaml"><code class="docutils literal notranslate"><span class="pre">load_yaml()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.config_checks.check_keys"><code class="docutils literal notranslate"><span class="pre">check_keys()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.atomic_files.NEW_FILE_MODE"><code class="docutils literal notranslate"><span class="pre">NEW_FILE_MODE</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.atomic_files.staging_path"><code class="docutils literal notranslate"><span class="pre">staging_path()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.atomic_files.final_mode"><code class="docutils literal notranslate"><span class="pre">final_mode()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.atomic_files.move_into_place"><code class="docutils literal notranslate"><span class="pre">move_into_place()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.atomic_files.staging_folder"><code class="docutils literal notranslate"><span class="pre">staging_folder()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.atomic_files.write_atomically"><code class="docutils literal notranslate"><span class="pre">write_atomically()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.exceptions.WellNameError"><code class="docutils literal notranslate"><span class="pre">WellNameError</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.exceptions.DesignError"><code class="docutils literal notranslate"><span class="pre">DesignError</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.exceptions.ExperimentError"><code class="docutils literal notranslate"><span class="pre">ExperimentError</span></code></a></li>
@@ -5420,7 +5666,7 @@ CytoDxRx found it).</p>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=edf43193"></script>
+</div><script src="_static/documentation_options.js?v=0130173d"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>
