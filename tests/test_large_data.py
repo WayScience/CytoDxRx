@@ -219,7 +219,7 @@ def _recover_interior_offset(
         read_experiment_file(plates.experiment), folder / "out"
     )
     corrected, _ = apply_correction_plan(
-        _approve_proposed(folder / "out"), result.profiles
+        _approve_proposed(result.run_dir), result.profiles
     )
     rows = pd.MultiIndex.from_frame(plates.unspiked[KEY])
     features = list(plates.spread.columns)
