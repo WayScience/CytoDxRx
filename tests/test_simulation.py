@@ -216,11 +216,17 @@ def _in_use(experiment: Experiment):
     return design[design["Metadata_Role"] != "empty"].reset_index(drop=True)
 
 
-def test_controls_listed_by_name_get_no_compound_effect() -> None:
+@pytest.mark.parametrize("dtype", ["object", "string"])
+def test_controls_listed_by_name_get_no_compound_effect(dtype: str) -> None:
     # Platemaps that list the vehicle as a treatment ("DMSO" in the compound
     # column) mark controls by that name; with every compound active, the
-    # controls must still have no compound effect.
+    # controls must still have no compound effect. The compound column may be
+    # of object dtype (a platemap read without pandas' string dtype), whose
+    # array pandas 3 hands out read-only, or of string dtype; drawing the
+    # effects must write into neither.
     experiment = _experiment_with_named_controls()
+    design = experiment.design
+    design["Metadata_Compound"] = design["Metadata_Compound"].astype(dtype)
     simulated = simulate_profiles(experiment, active_fraction=1.0, effect_mean=1.0)
     is_control = (_in_use(experiment)["Metadata_Role"] == "control").to_numpy()
     assert is_control.any()
@@ -238,14 +244,3 @@ def test_controls_listed_by_name_get_the_interior_offset() -> None:
     outer = _in_use(experiment)["Metadata_Column"].isin([2, 11]).to_numpy()
     assert (artifact[outer] != 0).all()
     assert (artifact[~outer] == 0).all()
-
-
-def test_profiles_are_drawn_for_an_object_dtype_compound_column() -> None:
-    # A platemap read without pandas' string dtype gives an object column, whose
-    # array pandas 3 hands out read-only; drawing the compound effects must not
-    # write into it.
-    experiment = simulate_experiment()
-    design = experiment.design
-    design["Metadata_Compound"] = design["Metadata_Compound"].astype(object)
-    simulated = simulate_profiles(experiment, active_fraction=1.0)
-    assert simulated.truth["compound_effect"].any()
