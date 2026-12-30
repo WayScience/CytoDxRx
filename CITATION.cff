@@ -173,3 +173,112 @@ references:
     end: 523
     year: 2009
     doi: "10.1038/nature08282"
+  - type: article
+    scope: "benchmark: simulated HTS plates with a sweep of hit rates, scattered controls, and the B-score as the reference"
+    title: "Impact of normalization methods on high-throughput screening data with high hit rates and drug testing with dose–response data"
+    authors:
+      - family-names: "Mpindi"
+        given-names: "John-Patrick"
+      - family-names: "Potdar"
+        given-names: "Swapnil"
+      - family-names: "Bychkov"
+        given-names: "Dmitrii"
+      - family-names: "Saarela"
+        given-names: "Jani"
+      - family-names: "Khalid"
+        given-names: "Saeed"
+      - family-names: "Wennerberg"
+        given-names: "Krister"
+      - family-names: "Aittokallio"
+        given-names: "Tero"
+      - family-names: "Östling"
+        given-names: "Päivi"
+      - family-names: "Kallioniemi"
+        given-names: "Olli"
+    journal: "Bioinformatics"
+    volume: 31
+    issue: 23
+    start: 3815
+    end: 3821
+    year: 2015
+    doi: "10.1093/bioinformatics/btv455"
+  - type: article
+    scope: "benchmark on real profiles: the CPJUMP1 A549 plates the large-data tests use"
+    title: "Three million images and morphological profiles of cells treated with matched chemical and genetic perturbations"
+    authors:
+      - family-names: "Chandrasekaran"
+        given-names: "Srinivas Niranj"
+      - family-names: "Cimini"
+        given-names: "Beth A."
+      - family-names: "Goodale"
+        given-names: "Amy"
+      - family-names: "Miller"
+        given-names: "Lisa"
+      - family-names: "Kost-Alimova"
+        given-names: "Maria"
+      - family-names: "Jamali"
+        given-names: "Nasim"
+      - family-names: "Doench"
+        given-names: "John G."
+      - family-names: "Fritchman"
+        given-names: "Briana"
+      - family-names: "Skepner"
+        given-names: "Adam"
+      - family-names: "Melanson"
+        given-names: "Michelle"
+      - family-names: "Kalinin"
+        given-names: "Alexandr A."
+      - family-names: "Arevalo"
+        given-names: "John"
+      - family-names: "Haghighi"
+        given-names: "Marzieh"
+      - family-names: "Caicedo"
+        given-names: "Juan C."
+      - family-names: "Kuhn"
+        given-names: "Daniel"
+      - family-names: "Hernandez"
+        given-names: "Desiree"
+      - family-names: "Berstler"
+        given-names: "James"
+      - family-names: "Shafqat-Abbasi"
+        given-names: "Hamdah"
+      - family-names: "Root"
+        given-names: "David E."
+      - family-names: "Swalley"
+        given-names: "Susanne E."
+      - family-names: "Garg"
+        given-names: "Sakshi"
+      - family-names: "Singh"
+        given-names: "Shantanu"
+      - family-names: "Carpenter"
+        given-names: "Anne E."
+    journal: "Nature Methods"
+    volume: 21
+    issue: 6
+    start: 1114
+    end: 1121
+    year: 2024
+    doi: "10.1038/s41592-024-02241-6"
+  - type: article
+    scope: "benchmark on real profiles: the Cell Painting Gallery, which hosts the CPJUMP1 profiles (https://github.com/broadinstitute/cellpainting-gallery)"
+    title: "Cell Painting Gallery: an open resource for image-based profiling"
+    authors:
+      - family-names: "Weisbart"
+        given-names: "Erin"
+      - family-names: "Kumar"
+        given-names: "Ankur"
+      - family-names: "Arevalo"
+        given-names: "John"
+      - family-names: "Carpenter"
+        given-names: "Anne E."
+      - family-names: "Cimini"
+        given-names: "Beth A."
+      - family-names: "Singh"
+        given-names: "Shantanu"
+    journal: "Nature Methods"
+    volume: 21
+    issue: 10
+    start: 1775
+    end: 1777
+    year: 2024
+    doi: "10.1038/s41592-024-02399-z"

@@ -24,3 +24,6 @@ docs/_autosummary/
 
 # mutation testing
 mutants/
+
+# temporary files of docs/make_benchmark.py
+docs/_static/.*.tmp.*

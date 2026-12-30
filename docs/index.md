@@ -1,3 +1,5 @@
+# CytoDxRx
+
 ```{include} ../README.md
 ---
 start-after: </picture>
@@ -17,6 +19,7 @@ concepts
 artifacts
 corrections
 statistics
+benchmark
 plan-file
 single-cells
 ```
