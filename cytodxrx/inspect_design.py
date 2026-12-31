@@ -158,22 +158,26 @@ def check_design_minimums(design: pd.DataFrame) -> dict[str, Any]:
     """
     layouts = find_plate_layouts(design).set_index(PLATE)["Metadata_Plate_Layout"]
     in_use = design[design["Metadata_Role"] != "empty"]
-    compound_columns = set(
-        in_use.loc[in_use["Metadata_Role"] == "compound", "Metadata_Column"]
-    )
     controls = in_use[in_use["Metadata_Role"] == "control"]
-    interior = controls[controls["Metadata_Column"].isin(compound_columns)]
     first_plates = layouts.reset_index().drop_duplicates("Metadata_Plate_Layout")
-    per_layout = [
-        {
-            "plate_layout": int(row["Metadata_Plate_Layout"]),
-            "interior_controls": int((interior[PLATE] == row[PLATE]).sum()),
-        }
-        for _, row in first_plates.iterrows()
-    ]
-    for entry in per_layout:
-        entry["below_minimum"] = (
-            entry["interior_controls"] < MIN_INTERIOR_CONTROLS_PER_LAYOUT
+    per_layout = []
+    for _, row in first_plates.iterrows():
+        plate_wells = in_use[in_use[PLATE] == row[PLATE]]
+        compound_columns = set(
+            plate_wells.loc[
+                plate_wells["Metadata_Role"] == "compound", "Metadata_Column"
+            ]
+        )
+        plate_controls = plate_wells[plate_wells["Metadata_Role"] == "control"]
+        interior_count = int(
+            plate_controls["Metadata_Column"].isin(compound_columns).sum()
+        )
+        per_layout.append(
+            {
+                "plate_layout": int(row["Metadata_Plate_Layout"]),
+                "interior_controls": interior_count,
+                "below_minimum": interior_count < MIN_INTERIOR_CONTROLS_PER_LAYOUT,
+            }
         )
     per_plate = controls.groupby(PLATE).size().reindex(layouts.index, fill_value=0)
     return {

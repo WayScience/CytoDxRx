@@ -183,7 +183,9 @@ def b_score(values: np.ndarray, context: CorrectionContext) -> np.ndarray:
         rows = context.row[in_use]
         _, columns = np.unique(context.column[in_use], return_inverse=True)
         _, rows = np.unique(rows, return_inverse=True)
-        grid = np.full((rows.max() + 1, columns.max() + 1, values.shape[1]), np.nan)
+        grid = np.full(
+            (int(np.max(rows)) + 1, int(np.max(columns)) + 1, values.shape[1]), np.nan
+        )
         grid[rows, columns] = values[in_use]
         for _ in range(MEDIAN_POLISH_ITERATIONS):
             grid -= np.nanmedian(grid, axis=1, keepdims=True)

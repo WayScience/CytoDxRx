@@ -15,21 +15,17 @@ jobs:
   pre_commit_checks:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # fetch tags for versioning details
           fetch-depth: 0
-      - name: Fetch tags
-        run: git fetch --all --tags
       - name: Python setup
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.14"
       - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v10.4.0
-      - name: Install environment
-        run: uv sync --locked
-      - uses: pre-commit/action@v3.0.1
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
   run_tests:
     strategy:
       matrix:
@@ -38,17 +34,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # fetch tags for versioning details
           fetch-depth: 0
-      - name: Fetch tags
-        run: git fetch --all --tags
       - name: Python setup
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python_version }}
       - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Run mypy
+        run: uv run --locked mypy cytodxrx
       - name: Run pytest
-        run: uv run --locked pytest
+        run: uv run --locked pytest --cov=cytodxrx --cov-report=term-missing

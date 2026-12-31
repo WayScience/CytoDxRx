@@ -107,7 +107,25 @@ class TiltCorrection(Correction):
         min_cells: int | None = None,
         compound_pattern: str | None = None,
     ) -> None:
-        """Store the options; see the class docstring."""
+        """Store and validate the options; see the class docstring."""
+        valid_options = {
+            "map_method": ("median_backfit", "winsorized_least_squares"),
+            "amplitude_method": ("weighted_median_slope", "least_squares"),
+            "replicate_grouping": ("compound_position", "layout_well"),
+            "control_effect": ("row_only", "full_map"),
+        }
+        given = {
+            "map_method": map_method,
+            "amplitude_method": amplitude_method,
+            "replicate_grouping": replicate_grouping,
+            "control_effect": control_effect,
+        }
+        for name, value in given.items():
+            if value not in valid_options[name]:
+                msg = (
+                    f"{name} must be one of {list(valid_options[name])}, got {value!r}"
+                )
+                raise ValueError(msg)
         self.map_method = map_method
         self.amplitude_method = amplitude_method
         self.replicate_grouping = replicate_grouping

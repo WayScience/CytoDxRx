@@ -61,6 +61,12 @@ def _discover(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def _is_csv_output(path: Path) -> bool:
+    """Return whether ``path`` ends in ``.csv`` or ``.csv.gz`` (case-insensitive)."""
+    suffixes = [suffix.lower() for suffix in path.suffixes]
+    return suffixes[-1:] == [".csv"] or suffixes[-2:] == [".csv", ".gz"]
+
+
 def _apply(arguments: argparse.Namespace) -> int:
     """Run ``cytodxrx apply``: write the corrected profiles and their provenance.
 
@@ -70,14 +76,19 @@ def _apply(arguments: argparse.Namespace) -> int:
     own name, so pandas picks the compression of ``.csv.gz`` from it.
     """
     output = Path(arguments.output)
+    is_parquet_output = output.suffix.lower() == ".parquet"
+    if not is_parquet_output and not _is_csv_output(output):
+        msg = f"{output.name}: output must be a .parquet, .csv or .csv.gz file"
+        raise ValueError(msg)
     inputs = [Path(path) for path in arguments.profiles]
+    for input_path in inputs:
+        check_output_is_not_input(input_path, output)
+    output.parent.mkdir(parents=True, exist_ok=True)
     stream = (
         len(inputs) == 1
-        and inputs[0].suffix == ".parquet"
-        and output.suffix == ".parquet"
+        and inputs[0].suffix.lower() == ".parquet"
+        and is_parquet_output
     )
-    if stream:
-        check_output_is_not_input(inputs[0], output)
     with staging_folder(output) as staged:
         if stream:
             provenance = apply_correction_plan_to_parquet(
@@ -87,7 +98,7 @@ def _apply(arguments: argparse.Namespace) -> int:
             corrected, provenance = apply_correction_plan(
                 arguments.correction_plan, read_profiles(inputs)
             )
-            if output.suffix == ".parquet":
+            if is_parquet_output:
                 corrected.to_parquet(staged, index=False)
             else:
                 corrected.to_csv(staged, index=False)

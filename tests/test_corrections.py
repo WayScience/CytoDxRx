@@ -209,7 +209,7 @@ def test_a_column_offset_is_found_within_each_kind_of_cells() -> None:
     values = np.array(
         [
             [base[k][i % 2] + (4.0 if c == 11 else 0.0)]
-            for i, (k, c) in enumerate(zip(kind, column))
+            for i, (k, c) in enumerate(zip(kind, column, strict=True))
         ]
     )
     shift = ControlColumnAlignment().fit(values, context).shift[:, 0]
@@ -479,3 +479,26 @@ def test_the_technical_count_map_leaves_kinds_of_cells_alone() -> None:
     fitted = CellCountAdjustment(mode="technical").fit(values, context)
     assert fitted.parameters["slopes"]["slope"].tolist() == pytest.approx([1.0])
     assert np.abs(fitted.shift[context.is_compound]).max() < 0.1
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"map_method": "bogus"},
+        {"amplitude_method": "bogus"},
+        {"replicate_grouping": "bogus"},
+        {"control_effect": "row"},
+    ],
+)
+def test_tilt_rejects_invalid_options(kwargs: dict[str, str]) -> None:
+    with pytest.raises(ValueError, match="must be one of"):
+        TiltCorrection(**kwargs)
+
+
+def test_compound_pattern_keeps_unmatched_identifiers() -> None:
+    context = _two_kinds_by_row()
+    # Pattern matches nothing: unmatched identifiers should fall back to their
+    # original names rather than producing NaN / -1 group indices.
+    values = np.zeros((context.n_wells, 2))
+    fitted = TiltCorrection(compound_pattern=r"^NO_MATCH_(\d+)$").fit(values, context)
+    assert np.isfinite(fitted.shift).all()

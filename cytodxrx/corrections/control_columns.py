@@ -140,12 +140,12 @@ class ControlColumnAlignment(Correction):
         wells = _control_wells_in_control_columns(context)
         shift = np.zeros_like(values)
         unmatched: dict[str, int] = {}
+        # the same control on the same kind of cells: two controls (such as
+        # DMSO and a positive control) or two kinds are never pooled
+        biology = context.within_kind(context.compound)
         for plate in dict.fromkeys(context.plate[wells]):
             on_plate = wells & (context.plate == plate)
             matched_any = False
-            # the same control on the same kind of cells: two controls (such as
-            # DMSO and a positive control) or two kinds are never pooled
-            biology = context.within_kind(context.compound)
             for label in dict.fromkeys(biology[on_plate]):
                 of_kind = on_plate & (biology == label)
                 groups = [

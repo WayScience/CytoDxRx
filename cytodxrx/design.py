@@ -283,6 +283,9 @@ def build_experiment_design(
     if plates.map(_clean).isna().any() or names.isna().any():
         msg = "the barcode table has a plate or a platemap name that is blank"
         raise DesignError(msg)
+    if barcodes.empty:
+        msg = "the barcode table has no rows"
+        raise DesignError(msg)
     plates = plates.map(str)
     repeated = sorted(plates[plates.duplicated()].unique())
     if repeated:
@@ -355,7 +358,11 @@ def _read_csv(path: str | Path) -> pd.DataFrame:
 
 def _find_platemap(directory: Path, name: str) -> Path:
     """Return the file of a platemap, with or without its ``.csv`` extension."""
-    for candidate in (directory / name, directory / f"{name}.csv"):
+    relative = Path(name)
+    if relative.is_absolute() or ".." in relative.parts:
+        msg = f"platemap {name!r} points outside {directory}"
+        raise DesignError(msg)
+    for candidate in (directory / relative, directory / f"{name}.csv"):
         if candidate.is_file():
             return candidate
     msg = f"no platemap file {name!r} or {name + '.csv'!r} in {directory}"

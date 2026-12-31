@@ -181,3 +181,37 @@ def test_designs_below_the_study_minimums_are_flagged(
     minimums = check_design_minimums(design)
     assert {e["below_minimum"] for e in minimums["interior_controls"]} == {few_interior}
     assert {e["below_minimum"] for e in minimums["control_wells"]} == {few_controls}
+
+
+def test_experiment_file_rejects_scalar_control_values_and_bool_version(
+    tmp_path: Path,
+) -> None:
+    bad_controls = CARDIAC_FILE.replace(
+        "control_values: [DMSO]", "control_values: DMSO"
+    )
+    with pytest.raises(ExperimentFileError, match="must be a list"):
+        read_experiment_file(_write(tmp_path, bad_controls))
+    bad_version = CARDIAC_FILE.replace(
+        "cytodxrx_experiment: 1", "cytodxrx_experiment: true"
+    )
+    with pytest.raises(ExperimentFileError, match="version"):
+        read_experiment_file(_write(tmp_path, bad_version))
+
+
+def test_design_minimums_counts_interior_controls_per_layout() -> None:
+    # Layout 0 has controls in column 1 and compounds in columns 2-3 (0 interior
+    # controls); layout 1 has compounds in column 1 and controls in columns 2-3.
+    # Evaluating compound columns globally would miscount layout 0's column-1
+    # controls as interior.
+    design = simulate_experiment(
+        PlateFormat(4, 6), n_layouts=2, plates_per_layout=1
+    ).design
+    plate0, _plate1 = list(dict.fromkeys(design["Metadata_Plate"]))
+    design = design.copy()
+    is_p0 = design["Metadata_Plate"] == plate0
+    design.loc[is_p0 & (design["Metadata_Column"] == 1), "Metadata_Role"] = "control"
+    design.loc[is_p0 & (design["Metadata_Column"] != 1), "Metadata_Role"] = "compound"
+    design.loc[~is_p0 & (design["Metadata_Column"] == 1), "Metadata_Role"] = "compound"
+    design.loc[~is_p0 & (design["Metadata_Column"] != 1), "Metadata_Role"] = "control"
+    minimums = check_design_minimums(design)
+    assert [e["interior_controls"] for e in minimums["interior_controls"]] == [0, 0]

@@ -120,3 +120,7 @@ def test_plate_format_from_a_well_count_or_dimensions() -> None:
     assert plate_format(PLATE_96) is PLATE_96
     with pytest.raises(ValueError, match="not a standard plate"):
         plate_format(100)
+    with pytest.raises(ValueError, match="not a plate format"):
+        plate_format(True)
+    with pytest.raises(ValueError, match="integer rows and columns"):
+        PlateFormat(True, 12)

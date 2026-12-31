@@ -191,9 +191,16 @@ def build_correction_context(
         msg = f"the profiles have no cell count column {cell_count_column!r}"
         raise ExperimentError(msg)
     else:
-        cell_count = pd.to_numeric(
-            profiles[cell_count_column], errors="coerce"
-        ).to_numpy(dtype=float)
+        raw_counts = profiles[cell_count_column]
+        parsed_counts = pd.to_numeric(raw_counts, errors="coerce")
+        invalid_counts = parsed_counts.isna() & raw_counts.notna()
+        if invalid_counts.any():
+            msg = (
+                f"cell count column {cell_count_column!r} has non-numeric values: "
+                f"{raw_counts[invalid_counts].head(5).tolist()}"
+            )
+            raise ExperimentError(msg)
+        cell_count = parsed_counts.to_numpy(dtype=float)
     return CorrectionContext(
         features=tuple(features),
         plate=lined_up[PLATE].astype(str).to_numpy(),

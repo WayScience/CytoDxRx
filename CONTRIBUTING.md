@@ -23,11 +23,17 @@ uv run pre-commit run --all-files
 # the documentation, with warnings as errors
 uv run --group docs sphinx-build -W -b html docs docs/_build/html
 
-# rerun the example notebook after changing the package (the docs show its outputs)
+# rerun the example notebooks after changing the package (the docs show their outputs)
 uv run --group docs jupyter execute --inplace docs/examples/simulated_experiment.ipynb
+# (validation_plates.ipynb also needs CYTODXRX_CARDIAC_DIR and CYTODXRX_CARDIAC_VALIDATION_PROFILES)
 
 # redraw the README animation after changing the package (it shows a real run)
 uv run python docs/make_overview_gif.py
+
+# regenerate benchmark / calibration / design-study tables and figures if those change
+uv run python docs/make_benchmark.py
+uv run python docs/make_calibration.py
+uv run python docs/make_design_study.py
 ```
 
 ### Tests on real screens
@@ -39,8 +45,10 @@ without it:
   fibrosis pipelines from their saved data.
 - `-m large_data`: CytoDxRx on real screens, checking what it corrects and what
   it leaves alone: the cardiac fibrosis screen (44 plates) and validation plates
-  (5 plates), and the public CPJUMP1 pilot (2 plates, downloaded once into
-  `~/.cache/cytodxrx`). `tests/large_data.py` says where each dataset comes from.
+  (5 plates), and the public CPJUMP1 pilot (2 plates) plus CPJUMP1 A549 recovery
+  plates (4 plates), downloaded once into `~/.cache/cytodxrx` (or `CYTODXRX_DATA_DIR`).
+  `tests/large_data.py` says where each dataset comes from.
+- `-m benchmark`: runs the full benchmark sweep (slow; set `CYTODXRX_BENCHMARK=1`).
 
 ```bash
 export CYTODXRX_LARGE_DATA=1   # allow downloading the public datasets

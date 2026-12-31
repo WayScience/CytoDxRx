@@ -68,7 +68,7 @@ but their kinds of cells placed differently are both graded.
 Cell count is not graded here, because it does not depend on the design alone.
 """
 
-from collections.abc import Hashable, Mapping
+from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -192,7 +192,7 @@ class _LinkedGroups:
 
 
 def _grade(
-    wells: _Wells, group_of_each_well: list[Hashable], compared: list[bool]
+    wells: _Wells, group_of_each_well: Sequence[Hashable], compared: list[bool]
 ) -> Identifiability:
     """Grade a comparison of groups of positions over the compared wells.
 
@@ -320,13 +320,13 @@ def _grade_all(wells: _Wells, plate_format: PlateFormat) -> dict[str, Identifiab
     positions = list(zip(wells.row, wells.column, strict=True))
 
     def grade(
-        group_of_each_well: list[Hashable], compared: list[bool] = every_well
+        group_of_each_well: Sequence[Hashable], compared: list[bool] = every_well
     ) -> Identifiability:
         """Grade a grouping of the wells, over every well unless told otherwise."""
         return _grade(wells, group_of_each_well, compared)
 
     def grade_each_platemap(
-        group_of_each_well: list[Hashable], compared: list[bool] = every_well
+        group_of_each_well: Sequence[Hashable], compared: list[bool] = every_well
     ) -> Identifiability:
         """Grade a grouping on each platemap that takes part; keep the weakest."""
         grades = [

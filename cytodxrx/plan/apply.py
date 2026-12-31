@@ -49,8 +49,16 @@ def _combined_table(plan: CorrectionPlan, plan_dir: Path) -> pd.DataFrame | None
     # summed and added once
     combined: pd.DataFrame | None = None
     for entry in plan.approved():
+        assert entry.correction_table is not None
+        raw_path = Path(entry.correction_table["path"])
+        if raw_path.is_absolute() or ".." in raw_path.parts:
+            msg = (
+                f"correction table path {entry.correction_table['path']!r} "
+                f"points outside {plan_dir}"
+            )
+            raise ExperimentError(msg)
         table = read_correction_table(
-            plan_dir / entry.correction_table["path"],
+            plan_dir / raw_path,
             entry.correction_table["sha256"],
             run_id=plan.run_id,
             technical_artifact=entry.technical_artifact,
@@ -81,6 +89,7 @@ def _provenance(plan: CorrectionPlan, plan_path: Path, plan_sha256: str) -> dict
                 "sha256": entry.correction_table["sha256"],
             }
             for entry in plan.approved()
+            if entry.correction_table is not None
         ],
     }
 
@@ -166,15 +175,39 @@ def apply_correction_plan_to_parquet(
     provenance = _provenance(plan, plan_path, plan_sha256)
     source = pq.ParquetFile(input_path)
     schema = _corrected_schema(source.schema_arrow, combined)
+    indexed: pd.DataFrame | None = None
+    batch_features: list[str] = []
+    shift_values: np.ndarray | None = None
+    if combined is not None:
+        indexed = combined.set_index(list(KEY_COLUMNS))
+        schema_names = set(schema.names)
+        batch_features = [
+            feature for feature in feature_columns(indexed) if feature in schema_names
+        ]
+        shift_values = indexed[batch_features].to_numpy(dtype=np.float64)
     written = 0
     partial = staging_path(output_path)
     try:
         with pq.ParquetWriter(partial, schema) as writer:
             for batch in source.iter_batches(batch_size=batch_size):
                 frame = batch.to_pandas()
-                if combined is not None:
+                if indexed is not None and shift_values is not None:
                     canonical = plate_format.normalize_all(frame[WELL])
-                    frame = add_correction_table(frame, combined, canonical)
+                    keys = pd.MultiIndex.from_arrays(
+                        [frame[KEY_COLUMNS[0]].astype(str).to_numpy(), canonical]
+                    )
+                    position = indexed.index.get_indexer(keys)
+                    if (position < 0).any():
+                        uncovered = keys[position < 0].unique()[:5].tolist()
+                        msg = (
+                            "the correction table does not cover these plates "
+                            f"and wells: {uncovered}"
+                        )
+                        raise ExperimentError(msg)
+                    frame[batch_features] = (
+                        frame[batch_features].to_numpy(dtype=np.float64)
+                        + shift_values[position]
+                    )
                 writer.write_table(
                     pa.Table.from_pandas(frame, schema=schema, preserve_index=False)
                 )

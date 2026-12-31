@@ -442,11 +442,11 @@ def _interior_offset(
                 )
     if len(differences) < MIN_REPLICATES:
         return 0.0
-    differences = np.array(differences)
+    diff_array = np.array(differences)
     n_outer_columns = len(set(context.column[outer]))
     shared = (
-        differences.mean(axis=0) ** 2
-        - differences.var(axis=0, ddof=1) / len(differences)
+        diff_array.mean(axis=0) ** 2
+        - diff_array.var(axis=0, ddof=1) / len(diff_array)
         - tilt_variance / n_outer_columns
     )
     return float(np.sqrt(max(np.mean(shared), 0.0)))
@@ -531,7 +531,7 @@ def fit_simulation_parameters(
     # the tilt map is taken out only when its test finds a tilt: fitted to noise,
     # the map is small but not 0
     tilt_fitted = tilt is not None and tilt.shift is not None and found(tilt.evidence)
-    if tilt_fitted:
+    if tilt is not None and tilt.shift is not None and found(tilt.evidence):
         tilt_shift = np.where(in_use[:, None], tilt.shift[:, usable], 0)
     residual = np.where(in_use[:, None], values - center + tilt_shift, 0)
 

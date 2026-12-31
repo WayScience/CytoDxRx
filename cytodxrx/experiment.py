@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
-from pandas.api.types import is_numeric_dtype
+from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 from cytodxrx.design import (
     PLATE,
@@ -74,6 +74,20 @@ class Experiment:
         """The plates of the experiment, in the order of the barcode table."""
         return list(dict.fromkeys(self.design[PLATE]))
 
+    def _normalize_wells(self, values: pd.Series) -> list[str]:
+        """Normalize every well name, raising `ExperimentError` on bad ones."""
+        wells = []
+        bad = []
+        for well in values:
+            try:
+                wells.append(self.plate_format.normalize(well))
+            except WellNameError as error:
+                bad.append(str(error))
+        if bad:
+            msg = f"wells that are not on a {self.plate_format}: {bad[:_MAX_REPORTED]}"
+            raise ExperimentError(msg)
+        return wells
+
     def check_profiles(self, profiles: pd.DataFrame) -> list[str]:
         """Check that well-level profiles belong to this experiment.
 
@@ -92,25 +106,19 @@ class Experiment:
         Raises
         ------
         ExperimentError
-            If a column is missing, a well name is not a well of the plate
-            format, a well appears twice on a plate, a plate name is missing or
-            not in the design, or a feature is not numeric.
+            If a column is missing, the table is empty, a well name is not a
+            well of the plate format, a well appears twice on a plate, a plate
+            name is missing or not in the design, or a feature is not numeric.
         """
         missing = [name for name in (PLATE, WELL) if name not in profiles.columns]
         if missing:
             msg = f"the profiles have no column {missing}"
             raise ExperimentError(msg)
-
-        wells = []
-        bad = []
-        for well in profiles[WELL]:
-            try:
-                wells.append(self.plate_format.normalize(well))
-            except WellNameError as error:
-                bad.append(str(error))
-        if bad:
-            msg = f"wells that are not on a {self.plate_format}: {bad[:_MAX_REPORTED]}"
+        if profiles.empty:
+            msg = "the profiles have no rows"
             raise ExperimentError(msg)
+
+        wells = self._normalize_wells(profiles[WELL])
 
         if profiles[PLATE].isna().any():
             msg = "the profiles have rows with no plate name"
@@ -131,7 +139,11 @@ class Experiment:
         if not features:
             msg = "the profiles have no feature columns"
             raise ExperimentError(msg)
-        not_numeric = [c for c in features if not is_numeric_dtype(profiles[c])]
+        not_numeric = [
+            c
+            for c in features
+            if not is_numeric_dtype(profiles[c]) or is_bool_dtype(profiles[c])
+        ]
         if not_numeric:
             msg = f"feature columns that are not numeric: {not_numeric[:_MAX_REPORTED]}"
             raise ExperimentError(msg)

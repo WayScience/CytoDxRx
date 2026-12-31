@@ -19,3 +19,4 @@ def test_every_module_is_in_the_python_api_page() -> None:
         if not module.ispkg
     }
     assert sorted(modules - documented) == []
+    assert sorted(documented - modules) == []

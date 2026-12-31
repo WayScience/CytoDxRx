@@ -24,6 +24,7 @@ After the last correction, every test runs again on the corrected values, and
 pairs of wells are compared before and after, for the report's checks.
 """
 
+import hashlib
 import os
 import secrets
 from dataclasses import dataclass
@@ -38,7 +39,7 @@ from cytodxrx.correction_pipeline import CorrectionRun, found, run_corrections
 from cytodxrx.correction_registry import CORRECTION_ORDER
 from cytodxrx.correction_table import write_correction_table
 from cytodxrx.decision_rules import N_PERMUTATIONS, SIGNIFICANCE_LEVEL
-from cytodxrx.design import PLATE
+from cytodxrx.design import PLATE, PLATEMAP
 from cytodxrx.experiment_file import ExperimentFile
 from cytodxrx.inspect_design import (
     experiment_from_file,
@@ -49,6 +50,7 @@ from cytodxrx.inspect_design import (
 from cytodxrx.plan.correction_plan import (
     CorrectionPlan,
     PlanEntry,
+    plan_integrity_hash,
     write_correction_plan,
 )
 from cytodxrx.profiles_io import read_profiles
@@ -207,6 +209,38 @@ def discover_corrections(
     return _discover(experiment_file, run_dir, run_id, include=include, exclude=exclude)
 
 
+def _sha256_file(path: Path) -> str:
+    """Return the hex SHA-256 digest of a file."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _input_fingerprint(
+    experiment_file: ExperimentFile, platemap_names: list[str]
+) -> dict[str, object]:
+    """Return SHA-256 digests of the inputs that discover read."""
+    platemap_hashes: dict[str, str] = {}
+    for name in sorted(set(platemap_names)):
+        for candidate in (
+            experiment_file.platemap_dir / name,
+            experiment_file.platemap_dir / f"{name}.csv",
+        ):
+            if candidate.is_file():
+                platemap_hashes[candidate.name] = _sha256_file(candidate)
+                break
+    return {
+        "experiment_file": _sha256_file(experiment_file.path),
+        "barcode_file": _sha256_file(experiment_file.barcode_file),
+        "platemaps": platemap_hashes,
+        "profiles": {
+            path.name: _sha256_file(path) for path in experiment_file.profiles
+        },
+    }
+
+
 def _discover(
     experiment_file: ExperimentFile,
     run_dir: Path,
@@ -259,22 +293,27 @@ def _discover(
     replicates = replicate_check(original, run.corrected_values, run.context, usable)
 
     entries = []
-    for result in run.results:
-        name = result.technical_artifact
+    for artifact_result in run.results:
+        name = artifact_result.technical_artifact
         grade, assumptions = grades[name]
         table = None
-        if result.shift is not None:
+        if (
+            artifact_result.shift is not None
+            and artifact_result.corrected_features is not None
+        ):
             path = run_tables / f"{name}.parquet"
             checksum = write_correction_table(run.correction_table(name, run_id), path)
             relative = path.relative_to(run_dir)
             table = {
                 "path": relative.as_posix(),
                 "sha256": checksum,
-                "corrected_features": int(result.corrected_features.sum()),
+                "corrected_features": int(artifact_result.corrected_features.sum()),
             }
-        status = "proposed" if result.applied and table is not None else "rejected"
-        notes = list(result.notes)
-        if name in include and not found(result.evidence):
+        status = (
+            "proposed" if artifact_result.applied and table is not None else "rejected"
+        )
+        notes = list(artifact_result.notes)
+        if name in include and not found(artifact_result.evidence):
             notes.append("included on request although its test did not find it")
         if grade == "not_identifiable":
             notes.append("the design cannot separate this artifact from biology")
@@ -282,11 +321,11 @@ def _discover(
             PlanEntry(
                 technical_artifact=name,
                 status=status,
-                found=found(result.evidence),
+                found=found(artifact_result.evidence),
                 identifiability=grade,
                 assumptions=assumptions,
-                applied_before=list(result.applied_before),
-                evidence=_evidence_dict(result.evidence),
+                applied_before=list(artifact_result.applied_before),
+                evidence=_evidence_dict(artifact_result.evidence),
                 correction_table=table,
                 notes=notes,
             )
@@ -312,7 +351,11 @@ def _discover(
         },
         entries=entries,
         run_id=run_id,
+        input_fingerprint=_input_fingerprint(
+            experiment_file, experiment.design[PLATEMAP].astype(str).tolist()
+        ),
     )
+    plan.plan_integrity_sha256 = plan_integrity_hash(plan)
     result = DiscoveryResult(plan, run, inspection, profiles, run_dir, replicates)
     # the plan is what a person approves, so it is written last, in one step
     write_report(result, run_dir / "report.html")

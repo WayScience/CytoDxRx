@@ -164,15 +164,17 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
     path = Path(path).resolve()
     contents = check_keys(
         load_yaml(
-            path.read_text(), f"experiment file {path.name}", ExperimentFileError
+            path.read_text(encoding="utf-8"),
+            f"experiment file {path.name}",
+            ExperimentFileError,
         ),
         _REQUIRED,
         _OPTIONAL,
         f"experiment file {path.name}",
         ExperimentFileError,
     )
-    if contents["cytodxrx_experiment"] != FORMAT_VERSION:
-        version = contents["cytodxrx_experiment"]
+    version = contents["cytodxrx_experiment"]
+    if isinstance(version, bool) or version != FORMAT_VERSION:
         msg = (
             f"experiment file version {version!r} is not supported; "
             f"use {FORMAT_VERSION}"
@@ -201,6 +203,14 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
     except (TypeError, ValueError) as error:
         msg = f"plate_format: {error}"
         raise ExperimentFileError(msg) from None
+    for path_key in ("barcode_file", "platemap_dir"):
+        if not isinstance(contents[path_key], str) or not contents[path_key]:
+            msg = f"{path_key} must be a path"
+            raise ExperimentFileError(msg)
+    raw_control_values = platemap_spec.get("control_values")
+    if raw_control_values is not None and not isinstance(raw_control_values, list):
+        msg = "platemap_columns.control_values must be a list of values"
+        raise ExperimentFileError(msg)
     return ExperimentFile(
         path=path,
         plate_format=format_,
@@ -214,9 +224,7 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
             compound=str(platemap_spec["compound"]),
             solvent=platemap_spec.get("solvent"),
             role=platemap_spec.get("role"),
-            control_values=tuple(
-                str(value) for value in platemap_spec.get("control_values") or ()
-            ),
+            control_values=tuple(str(value) for value in raw_control_values or ()),
         ),
         label_column=contents.get("label_column"),
         profiles=_profile_paths(contents.get("profiles"), base),

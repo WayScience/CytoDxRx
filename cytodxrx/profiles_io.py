@@ -6,6 +6,13 @@ from pathlib import Path
 import pandas as pd
 
 from cytodxrx.design import PLATE
+from cytodxrx.exceptions import ExperimentError
+
+
+def _is_csv(path: Path) -> bool:
+    """Return whether ``path`` ends in ``.csv`` or ``.csv.gz`` (case-insensitive)."""
+    suffixes = [suffix.lower() for suffix in path.suffixes]
+    return suffixes[-1:] == [".csv"] or suffixes[-2:] == [".csv", ".gz"]
 
 
 def read_profiles(paths: Sequence[str | Path]) -> pd.DataFrame:
@@ -14,30 +21,39 @@ def read_profiles(paths: Sequence[str | Path]) -> pd.DataFrame:
     Parameters
     ----------
     paths : sequence of str or pathlib.Path
-        Parquet (``.parquet``) or CSV files, in the order to stack them.
+        Parquet (``.parquet``) or CSV (``.csv``, ``.csv.gz``) files, in the
+        order to stack them.
 
     Returns
     -------
     pandas.DataFrame
-        The rows of every file, with ``Metadata_Plate`` read as text.
+        The rows of every file, with non-missing ``Metadata_Plate`` values read
+        as text.
 
     Raises
     ------
     ValueError
         If no file is given or a file has another extension.
+    cytodxrx.exceptions.ExperimentError
+        If the profiles have no ``Metadata_Plate`` column.
     """
     if not paths:
         msg = "no profile files: set profiles in the experiment file"
         raise ValueError(msg)
     tables = []
     for path in map(Path, paths):
-        if path.suffix == ".parquet":
+        if path.suffix.lower() == ".parquet":
             tables.append(pd.read_parquet(path))
-        elif path.suffix in {".csv", ".gz"}:
+        elif _is_csv(path):
             tables.append(pd.read_csv(path, dtype={PLATE: str}))
         else:
             msg = f"{path.name}: profiles must be .parquet or .csv files"
             raise ValueError(msg)
     profiles = pd.concat(tables, ignore_index=True)
-    profiles[PLATE] = profiles[PLATE].astype(str)
+    if PLATE not in profiles.columns:
+        msg = f"the profiles have no column [{PLATE!r}]"
+        raise ExperimentError(msg)
+    profiles[PLATE] = profiles[PLATE].map(
+        lambda value: value if pd.isna(value) else str(value)
+    )
     return profiles

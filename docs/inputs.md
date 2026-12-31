@@ -8,7 +8,7 @@ CytoDxRx requires these inputs rather than processing raw data itself.
 ### Well-level profiles
 
 One table of well-level profiles, with one row per well per plate, un-normalized, after cell quality control.
-The table can be split into one file per plate or pooled into one file, as Parquet or CSV.
+The table can be split into one file per plate or pooled into one file, as Parquet (`.parquet`) or CSV (`.csv`, `.csv.gz`).
 
 | Column             | Meaning                                               |
 | ------------------ | ----------------------------------------------------- |
@@ -30,6 +30,8 @@ A solvent column is optional.
 The column names are parameters.
 A platemap may also have a role column that sets each well's role explicitly.
 In CSV files only a blank cell is missing: text such as `NA` is read as a value.
+Platemap names in the barcode table may omit the `.csv` extension.
+`control_values` uses exact, case-sensitive matching (so `DMSO` does not match `dmso`).
 Plate names are used as given, so they must match the profiles exactly.
 
 ### Plate format
@@ -93,7 +95,7 @@ Platemaps that contradict themselves, for example a control well with a compound
 
 ## Outputs
 
-- **Correction tables**, keyed on plate and well: a shift per well and feature, and a scale per plate.
-- **Corrected profiles**, in the original units.
+- **Correction tables** (`.parquet`), keyed on plate and well: one shift per well and feature, in original units.
+- **Corrected profiles**, in the original units, paired with a `<output>.provenance.json` sidecar recording the plan checksum, `run_id`, and applied tables.
 - **The correction plan file**, which records what was found and what a person approved.
 - **A report** for the person who reviews the correction plan.

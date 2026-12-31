@@ -77,7 +77,7 @@ def toy_registry(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         },
     )
     monkeypatch.setattr(correction_registry, "_load_builtin_corrections", lambda: None)
-    yield
+    return
 
 
 @pytest.fixture
@@ -111,8 +111,10 @@ def test_corrections_run_in_order_with_scaled_units(
         "tilt",
     ]
     offset, tilt = run.results
-    assert offset.applied and offset.applied_before == ()
-    assert not tilt.applied and tilt.applied_before == ("control_column_offset",)
+    assert offset.applied
+    assert offset.applied_before == ()
+    assert not tilt.applied
+    assert tilt.applied_before == ("control_column_offset",)
     assert run.finite_features.tolist() == [True, True, False]
     assert run.scaled_features.tolist() == [True, False, False]
 

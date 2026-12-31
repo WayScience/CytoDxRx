@@ -91,6 +91,17 @@ class PlateFormat:
 
     def __post_init__(self) -> None:
         """Check that the plate has at least one row and one column."""
+        if (
+            isinstance(self.n_rows, bool)
+            or isinstance(self.n_columns, bool)
+            or not isinstance(self.n_rows, int)
+            or not isinstance(self.n_columns, int)
+        ):
+            msg = (
+                f"a plate needs integer rows and columns, got "
+                f"{self.n_rows!r} x {self.n_columns!r}"
+            )
+            raise ValueError(msg)
         if self.n_rows < 1 or self.n_columns < 1:
             msg = (
                 f"a plate needs rows and columns, got {self.n_rows} x {self.n_columns}"
@@ -235,6 +246,9 @@ def plate_format(spec: "int | tuple[int, int] | PlateFormat") -> PlateFormat:
     """
     if isinstance(spec, PlateFormat):
         return spec
+    if isinstance(spec, bool):
+        msg = f"{spec!r} is not a plate format"
+        raise ValueError(msg)
     if isinstance(spec, int):
         if spec not in _BY_WELLS:
             msg = (

@@ -64,6 +64,8 @@ def test_check_profiles_accepts_unpadded_well_names_and_a_subset_of_wells(
         (lambda t: pd.concat([t, t.iloc[:1]]), "more than once"),
         (lambda t: t[[PLATE, WELL]], "no feature columns"),
         (lambda t: t.assign(Cells_Feature_0="text"), "not numeric"),
+        (lambda t: t.assign(Cells_Feature_0=True), "not numeric"),
+        (lambda t: t.iloc[:0], "no rows"),
     ],
     ids=[
         "no well column",
@@ -72,6 +74,8 @@ def test_check_profiles_accepts_unpadded_well_names_and_a_subset_of_wells(
         "duplicate",
         "no features",
         "text",
+        "bool",
+        "empty",
     ],
 )
 def test_check_profiles_names_the_problem(
