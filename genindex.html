@@ -209,7 +209,11 @@
 <li class="toctree-l1"><a class="reference internal" href="corrections.html">Corrections</a></li>
 <li class="toctree-l1"><a class="reference internal" href="statistics.html">The statistics of CytoDxRx</a></li>
 <li class="toctree-l1"><a class="reference internal" href="benchmark.html">Benchmark</a></li>
+<li class="toctree-l1"><a class="reference internal" href="calibration.html">Calibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Plate design</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plan-file.html">The correction plan file</a></li>
+<li class="toctree-l1"><a class="reference internal" href="report.html">The report</a></li>
+<li class="toctree-l1"><a class="reference internal" href="correction-tables.html">Correction tables</a></li>
 <li class="toctree-l1"><a class="reference internal" href="single-cells.html">Single cells and large files</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -259,6 +263,8 @@
   <h2>A</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.active_fraction">active_fraction (cytodxrx.calibration.SimulationParameters attribute)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction_table.add_correction_table">add_correction_table() (in module cytodxrx.correction_table)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.corrections.tilt.TiltCorrection.amplitude">amplitude() (cytodxrx.corrections.tilt.TiltCorrection method)</a>
@@ -284,6 +290,8 @@
         <li><a href="python-api.html#cytodxrx.benchmark.ARTIFACT_SETTINGS">ARTIFACT_SETTINGS (in module cytodxrx.benchmark)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction_pipeline.ArtifactResult">ArtifactResult (class in cytodxrx.correction_pipeline)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.as_row">as_row() (cytodxrx.calibration.SimulationParameters method)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.design.assign_role">assign_role() (in module cytodxrx.design)</a>
 </li>
@@ -337,6 +345,8 @@
   <h2>C</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python-api.html#cytodxrx.calibration.calibrate_to_screen">calibrate_to_screen() (in module cytodxrx.calibration)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.plate.canonical_well_name">canonical_well_name() (in module cytodxrx.plate)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction.CorrectionContext.cell_count">cell_count (cytodxrx.correction.CorrectionContext attribute)</a>
@@ -365,6 +375,8 @@
 </li>
         <li><a href="python-api.html#cytodxrx.correction_table.check_correction_table">check_correction_table() (in module cytodxrx.correction_table)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.inspect_design.check_design_minimums">check_design_minimums() (in module cytodxrx.inspect_design)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.compound_placement.check_identifier_order_against_position">check_identifier_order_against_position() (in module cytodxrx.compound_placement)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.config_checks.check_keys">check_keys() (in module cytodxrx.config_checks)</a>
@@ -391,6 +403,8 @@
         </ul></li>
         <li><a href="python-api.html#cytodxrx.correction.CorrectionContext.compound_columns">compound_columns (cytodxrx.correction.CorrectionContext property)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.compound_noise">compound_noise (cytodxrx.calibration.SimulationParameters attribute)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.benchmark.compound_profiles">compound_profiles() (in module cytodxrx.benchmark)</a>
 
         <ul>
@@ -404,6 +418,8 @@
         <li><a href="python-api.html#cytodxrx.correction_pipeline.CorrectionRun.context">context (cytodxrx.correction_pipeline.CorrectionRun attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.simulation.PlantedArtifacts.control_column_offset">control_column_offset (cytodxrx.simulation.PlantedArtifacts attribute)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.design_study.StudyDesign.control_columns">control_columns (cytodxrx.design_study.StudyDesign attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.simulation.PlantedArtifacts.control_interior_offset">control_interior_offset (cytodxrx.simulation.PlantedArtifacts attribute)</a>
 </li>
@@ -425,6 +441,8 @@
           <li><a href="python-api.html#cytodxrx.correction_pipeline.ArtifactResult.corrected_features">(cytodxrx.correction_pipeline.ArtifactResult attribute)</a>
 </li>
         </ul></li>
+        <li><a href="python-api.html#cytodxrx.calibration.CORRECTED_PARAMETERS">CORRECTED_PARAMETERS (in module cytodxrx.calibration)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction_pipeline.CorrectionRun.corrected_values">corrected_values (cytodxrx.correction_pipeline.CorrectionRun attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction.Correction">Correction (class in cytodxrx.correction)</a>
@@ -449,6 +467,8 @@
 </li>
         <li><a href="python-api.html#cytodxrx.plate_layout.count_compound_replicates">count_compound_replicates() (in module cytodxrx.plate_layout)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.calibration.COUNT_ITERATIONS">COUNT_ITERATIONS (in module cytodxrx.calibration)</a>
+</li>
         <li>
     cytodxrx.atomic_files
 
@@ -464,12 +484,21 @@
 </li>
         </ul></li>
         <li>
+    cytodxrx.calibration
+
+        <ul>
+          <li><a href="python-api.html#module-cytodxrx.calibration">module</a>
+</li>
+        </ul></li>
+        <li>
     cytodxrx.cli
 
         <ul>
           <li><a href="python-api.html#module-cytodxrx.cli">module</a>
 </li>
         </ul></li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li>
     cytodxrx.compound_placement
 
@@ -477,8 +506,6 @@
           <li><a href="python-api.html#module-cytodxrx.compound_placement">module</a>
 </li>
         </ul></li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li>
     cytodxrx.config_checks
 
@@ -554,6 +581,13 @@
 
         <ul>
           <li><a href="python-api.html#module-cytodxrx.design">module</a>
+</li>
+        </ul></li>
+        <li>
+    cytodxrx.design_study
+
+        <ul>
+          <li><a href="python-api.html#module-cytodxrx.design_study">module</a>
 </li>
         </ul></li>
         <li>
@@ -669,6 +703,13 @@
 </li>
         </ul></li>
         <li>
+    cytodxrx.replicate_check
+
+        <ul>
+          <li><a href="python-api.html#module-cytodxrx.replicate_check">module</a>
+</li>
+        </ul></li>
+        <li>
     cytodxrx.report
 
         <ul>
@@ -729,7 +770,11 @@
         <li><a href="python-api.html#cytodxrx.benchmark.BenchmarkSetting.effect_mean">effect_mean (cytodxrx.benchmark.BenchmarkSetting attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.benchmark.BenchmarkSetting.effect_size">effect_size (cytodxrx.benchmark.BenchmarkSetting attribute)</a>
+
+        <ul>
+          <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.effect_size">(cytodxrx.calibration.SimulationParameters attribute)</a>
 </li>
+        </ul></li>
         <li><a href="python-api.html#cytodxrx.plan.correction_plan.CorrectionPlan.entries">entries (cytodxrx.plan.correction_plan.CorrectionPlan attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction.Evidence">Evidence (class in cytodxrx.correction)</a>
@@ -740,11 +785,15 @@
           <li><a href="python-api.html#cytodxrx.plan.correction_plan.PlanEntry.evidence">(cytodxrx.plan.correction_plan.PlanEntry attribute)</a>
 </li>
         </ul></li>
+        <li><a href="python-api.html#cytodxrx.correction_pipeline.ArtifactResult.evidence_after">evidence_after (cytodxrx.correction_pipeline.ArtifactResult attribute)</a>
+</li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="python-api.html#cytodxrx.experiment.Experiment">Experiment (class in cytodxrx.experiment)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.plan.correction_plan.CorrectionPlan.experiment">experiment (cytodxrx.plan.correction_plan.CorrectionPlan attribute)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.design_study.StudyDesign.experiment">experiment() (cytodxrx.design_study.StudyDesign method)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.plan.correction_plan.CorrectionPlan.experiment_file">experiment_file (cytodxrx.plan.correction_plan.CorrectionPlan attribute)</a>
 </li>
@@ -764,6 +813,8 @@
   <h2>F</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python-api.html#cytodxrx.correction_table.feature_columns">feature_columns() (in module cytodxrx.correction_table)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction.CorrectionContext.features">features (cytodxrx.correction.CorrectionContext attribute)</a>
 
         <ul>
@@ -802,15 +853,25 @@
 </li>
         <li><a href="python-api.html#cytodxrx.plate_scaling.fit_plate_scale">fit_plate_scale() (in module cytodxrx.plate_scaling)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.calibration.fit_profiles">fit_profiles() (in module cytodxrx.calibration)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.fit_simulation_parameters">fit_simulation_parameters() (in module cytodxrx.calibration)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction.FittedCorrection">FittedCorrection (class in cytodxrx.correction)</a>
 </li>
-        <li><a href="python-api.html#cytodxrx.plan.correction_plan.FORMAT_VERSION">FORMAT_VERSION (in module cytodxrx.plan.correction_plan)</a>
+        <li><a href="python-api.html#cytodxrx.correction_table.FORMAT_VERSION">FORMAT_VERSION (in module cytodxrx.correction_table)</a>
+
+        <ul>
+          <li><a href="python-api.html#cytodxrx.plan.correction_plan.FORMAT_VERSION">(in module cytodxrx.plan.correction_plan)</a>
 </li>
+        </ul></li>
         <li><a href="python-api.html#cytodxrx.plan.correction_plan.PlanEntry.found">found (cytodxrx.plan.correction_plan.PlanEntry attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction_pipeline.found">found() (in module cytodxrx.correction_pipeline)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.experiment.Experiment.from_files">from_files() (cytodxrx.experiment.Experiment class method)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.from_row">from_row() (cytodxrx.calibration.SimulationParameters class method)</a>
 </li>
     </ul></td>
   </tr></table>
@@ -854,13 +915,23 @@
 </li>
         <li><a href="python-api.html#cytodxrx.plan.correction_plan.PlanEntry.identifiability">identifiability (cytodxrx.plan.correction_plan.PlanEntry attribute)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.simulation.imaging_order">imaging_order() (in module cytodxrx.simulation)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.inspect_design.inspect_experiment">inspect_experiment() (in module cytodxrx.inspect_design)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.discover.DiscoveryResult.inspection">inspection (cytodxrx.discover.DiscoveryResult attribute)</a>
 </li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
-        <li><a href="python-api.html#cytodxrx.discover.DiscoveryResult.inspection">inspection (cytodxrx.discover.DiscoveryResult attribute)</a>
-</li>
         <li><a href="python-api.html#cytodxrx.benchmark.BenchmarkSetting.interior_controls">interior_controls (cytodxrx.benchmark.BenchmarkSetting attribute)</a>
+
+        <ul>
+          <li><a href="python-api.html#cytodxrx.design_study.StudyDesign.interior_controls">(cytodxrx.design_study.StudyDesign attribute)</a>
+</li>
+        </ul></li>
+        <li><a href="python-api.html#cytodxrx.design_study.StudyDesign.interior_placement">interior_placement (cytodxrx.design_study.StudyDesign attribute)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.simulation.INTERIOR_PLACEMENTS">INTERIOR_PLACEMENTS (in module cytodxrx.simulation)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction.CorrectionContext.is_compound">is_compound (cytodxrx.correction.CorrectionContext property)</a>
 </li>
@@ -874,6 +945,8 @@
   <h2>K</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python-api.html#cytodxrx.correction_table.KEY_COLUMNS">KEY_COLUMNS (in module cytodxrx.correction_table)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction.CorrectionContext.kind">kind (cytodxrx.correction.CorrectionContext attribute)</a>
 </li>
     </ul></td>
@@ -904,6 +977,8 @@
 </li>
         <li><a href="python-api.html#cytodxrx.corrections.cell_count.log_cell_count">log_cell_count() (in module cytodxrx.corrections.cell_count)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.log_count_sd">log_count_sd (cytodxrx.calibration.SimulationParameters attribute)</a>
+</li>
     </ul></td>
   </tr></table>
 </section>
@@ -918,13 +993,23 @@
 </li>
         <li><a href="python-api.html#cytodxrx.corrections.quantile_matching.match_to_reference">match_to_reference() (in module cytodxrx.corrections.quantile_matching)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.replicate_check.MAX_PAIRS">MAX_PAIRS (in module cytodxrx.replicate_check)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.benchmark.MEDIAN_POLISH_ITERATIONS">MEDIAN_POLISH_ITERATIONS (in module cytodxrx.benchmark)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.corrections.control_columns.MEDIAN_STANDARD_ERROR_FACTOR">MEDIAN_STANDARD_ERROR_FACTOR (in module cytodxrx.corrections.control_columns)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.correction_table.METADATA_COLUMNS">METADATA_COLUMNS (in module cytodxrx.correction_table)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.decision_rules.MIN_ABS_COEFFICIENT_OF_VARIATION">MIN_ABS_COEFFICIENT_OF_VARIATION (in module cytodxrx.decision_rules)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.calibration.MIN_CENTER_WELLS">MIN_CENTER_WELLS (in module cytodxrx.calibration)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.decision_rules.MIN_CONTROL_WELLS_FOR_CELL_COUNT">MIN_CONTROL_WELLS_FOR_CELL_COUNT (in module cytodxrx.decision_rules)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.decision_rules.MIN_CONTROL_WELLS_PER_PLATE">MIN_CONTROL_WELLS_PER_PLATE (in module cytodxrx.decision_rules)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.decision_rules.MIN_INTERIOR_CONTROLS_PER_LAYOUT">MIN_INTERIOR_CONTROLS_PER_LAYOUT (in module cytodxrx.decision_rules)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.decision_rules.MIN_WELLS_PER_GROUP">MIN_WELLS_PER_GROUP (in module cytodxrx.decision_rules)</a>
 </li>
@@ -935,6 +1020,8 @@
           <li><a href="python-api.html#module-cytodxrx.atomic_files">cytodxrx.atomic_files</a>
 </li>
           <li><a href="python-api.html#module-cytodxrx.benchmark">cytodxrx.benchmark</a>
+</li>
+          <li><a href="python-api.html#module-cytodxrx.calibration">cytodxrx.calibration</a>
 </li>
           <li><a href="python-api.html#module-cytodxrx.cli">cytodxrx.cli</a>
 </li>
@@ -961,6 +1048,8 @@
           <li><a href="python-api.html#module-cytodxrx.decision_rules">cytodxrx.decision_rules</a>
 </li>
           <li><a href="python-api.html#module-cytodxrx.design">cytodxrx.design</a>
+</li>
+          <li><a href="python-api.html#module-cytodxrx.design_study">cytodxrx.design_study</a>
 </li>
           <li><a href="python-api.html#module-cytodxrx.discover">cytodxrx.discover</a>
 </li>
@@ -994,6 +1083,8 @@
 </li>
           <li><a href="python-api.html#module-cytodxrx.profiles_io">cytodxrx.profiles_io</a>
 </li>
+          <li><a href="python-api.html#module-cytodxrx.replicate_check">cytodxrx.replicate_check</a>
+</li>
           <li><a href="python-api.html#module-cytodxrx.report">cytodxrx.report</a>
 </li>
           <li><a href="python-api.html#module-cytodxrx.simulation">cytodxrx.simulation</a>
@@ -1020,6 +1111,12 @@
 </li>
         </ul></li>
         <li><a href="python-api.html#cytodxrx.benchmark.BenchmarkSetting.n_features">n_features (cytodxrx.benchmark.BenchmarkSetting attribute)</a>
+
+        <ul>
+          <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.n_features">(cytodxrx.calibration.SimulationParameters attribute)</a>
+</li>
+        </ul></li>
+        <li><a href="python-api.html#cytodxrx.design_study.StudyDesign.n_layouts">n_layouts (cytodxrx.design_study.StudyDesign attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction.Evidence.n_permutations">n_permutations (cytodxrx.correction.Evidence attribute)</a>
 </li>
@@ -1039,9 +1136,15 @@
         </ul></li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python-api.html#cytodxrx.design_study.StudyDesign.name">name (cytodxrx.design_study.StudyDesign attribute)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.plate.PlateFormat.name">name() (cytodxrx.plate.PlateFormat method)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.atomic_files.NEW_FILE_MODE">NEW_FILE_MODE (in module cytodxrx.atomic_files)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.noise_growth">noise_growth (cytodxrx.calibration.SimulationParameters attribute)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.NOISE_ITERATIONS">NOISE_ITERATIONS (in module cytodxrx.calibration)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.plate.PlateFormat.normalize">normalize() (cytodxrx.plate.PlateFormat method)</a>
 </li>
@@ -1055,6 +1158,10 @@
           <li><a href="python-api.html#cytodxrx.plan.correction_plan.PlanEntry.notes">(cytodxrx.plan.correction_plan.PlanEntry attribute)</a>
 </li>
         </ul></li>
+        <li><a href="python-api.html#cytodxrx.calibration.NULL_DRAWS">NULL_DRAWS (in module cytodxrx.calibration)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.NULL_LEVEL">NULL_LEVEL (in module cytodxrx.calibration)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction.Evidence.null_mean">null_mean (cytodxrx.correction.Evidence attribute)</a>
 </li>
     </ul></td>
@@ -1077,6 +1184,8 @@
     <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="python-api.html#cytodxrx.correction.Evidence.p_value">p_value (cytodxrx.correction.Evidence attribute)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.replicate_check.pair_similarity">pair_similarity() (in module cytodxrx.replicate_check)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction.FittedCorrection.parameters">parameters (cytodxrx.correction.FittedCorrection attribute)</a>
 
         <ul>
@@ -1084,6 +1193,8 @@
 </li>
         </ul></li>
         <li><a href="python-api.html#cytodxrx.plate.PlateFormat.parse">parse() (cytodxrx.plate.PlateFormat method)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.participation_ratio">participation_ratio() (in module cytodxrx.calibration)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.experiment_file.ExperimentFile.path">path (cytodxrx.experiment_file.ExperimentFile attribute)</a>
 </li>
@@ -1096,7 +1207,11 @@
         <li><a href="python-api.html#cytodxrx.plan.correction_plan.PlanEntry">PlanEntry (class in cytodxrx.plan.correction_plan)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.benchmark.BenchmarkSetting.planted">planted (cytodxrx.benchmark.BenchmarkSetting attribute)</a>
+
+        <ul>
+          <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.planted">(cytodxrx.calibration.SimulationParameters attribute)</a>
 </li>
+        </ul></li>
         <li><a href="python-api.html#cytodxrx.simulation.PlantedArtifacts">PlantedArtifacts (class in cytodxrx.simulation)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction.CorrectionContext.plate">plate (cytodxrx.correction.CorrectionContext attribute)</a>
@@ -1111,15 +1226,19 @@
           <li><a href="python-api.html#cytodxrx.experiment_file.ExperimentFile.plate_format">(cytodxrx.experiment_file.ExperimentFile attribute)</a>
 </li>
         </ul></li>
-        <li><a href="python-api.html#cytodxrx.plate.plate_format">plate_format() (in module cytodxrx.plate)</a>
+        <li><a href="python-api.html#cytodxrx.design_study.PLATE_FORMAT">PLATE_FORMAT (in module cytodxrx.design_study)</a>
 </li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python-api.html#cytodxrx.plate.plate_format">plate_format() (in module cytodxrx.plate)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction.CorrectionContext.plate_layout">plate_layout (cytodxrx.correction.CorrectionContext attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.corrections.control_columns.plate_offset">plate_offset() (in module cytodxrx.corrections.control_columns)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction_pipeline.CorrectionRun.plate_scale">plate_scale (cytodxrx.correction_pipeline.CorrectionRun attribute)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.plate_scale_sd">plate_scale_sd (cytodxrx.calibration.SimulationParameters attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.plate.PlateFormat">PlateFormat (class in cytodxrx.plate)</a>
 </li>
@@ -1137,6 +1256,8 @@
           <li><a href="python-api.html#cytodxrx.plate_scaling.PlateScale.plates">(cytodxrx.plate_scaling.PlateScale attribute)</a>
 </li>
         </ul></li>
+        <li><a href="python-api.html#cytodxrx.design_study.StudyDesign.plates_per_layout">plates_per_layout (cytodxrx.design_study.StudyDesign attribute)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.plate_scaling.PlateScale">PlateScale (class in cytodxrx.plate_scaling)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.discover.DiscoveryResult.profiles">profiles (cytodxrx.discover.DiscoveryResult attribute)</a>
@@ -1178,6 +1299,10 @@
         <li><a href="python-api.html#cytodxrx.correction_registry.register_correction">register_correction() (in module cytodxrx.correction_registry)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.design.render_roles">render_roles() (in module cytodxrx.design)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.replicate_check.replicate_check">replicate_check() (in module cytodxrx.replicate_check)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.discover.DiscoveryResult.replicates">replicates (cytodxrx.discover.DiscoveryResult attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.correction.Correction.requires">requires (cytodxrx.correction.Correction attribute)</a>
 
@@ -1221,6 +1346,8 @@
 </li>
         <li><a href="python-api.html#cytodxrx.discover.DiscoveryResult.run">run (cytodxrx.discover.DiscoveryResult attribute)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.design_study.run_cell">run_cell() (in module cytodxrx.design_study)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction_pipeline.run_corrections">run_corrections() (in module cytodxrx.correction_pipeline)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.discover.DiscoveryResult.run_dir">run_dir (cytodxrx.discover.DiscoveryResult attribute)</a>
@@ -1263,19 +1390,27 @@
 </li>
         <li><a href="python-api.html#cytodxrx.decision_rules.SIGNIFICANCE_LEVEL">SIGNIFICANCE_LEVEL (in module cytodxrx.decision_rules)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters.simulate">simulate() (cytodxrx.calibration.SimulationParameters method)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.simulation.simulate_experiment">simulate_experiment() (in module cytodxrx.simulation)</a>
 </li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="python-api.html#cytodxrx.simulation.simulate_profiles">simulate_profiles() (in module cytodxrx.simulation)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.SIMULATED_COUNT">SIMULATED_COUNT (in module cytodxrx.calibration)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.simulation.simulated_platemaps">simulated_platemaps() (in module cytodxrx.simulation)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.simulation.SimulatedProfiles">SimulatedProfiles (class in cytodxrx.simulation)</a>
 </li>
+        <li><a href="python-api.html#cytodxrx.calibration.SimulationParameters">SimulationParameters (class in cytodxrx.calibration)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.plan.correction_plan.CorrectionPlan.software_version">software_version (cytodxrx.plan.correction_plan.CorrectionPlan attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.design.PlatemapColumns.solvent">solvent (cytodxrx.design.PlatemapColumns attribute)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.correction_table.stack_correction_tables">stack_correction_tables() (in module cytodxrx.correction_table)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.atomic_files.staging_folder">staging_folder() (in module cytodxrx.atomic_files)</a>
 </li>
@@ -1284,6 +1419,8 @@
         <li><a href="python-api.html#cytodxrx.correction.Evidence.statistic">statistic (cytodxrx.correction.Evidence attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.plan.correction_plan.PlanEntry.status">status (cytodxrx.plan.correction_plan.PlanEntry attribute)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.design_study.StudyDesign">StudyDesign (class in cytodxrx.design_study)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.benchmark.summarize">summarize() (in module cytodxrx.benchmark)</a>
 </li>
@@ -1318,6 +1455,8 @@
         <li><a href="python-api.html#cytodxrx.correction.Evidence.tested">tested (cytodxrx.correction.Evidence attribute)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.simulation.PlantedArtifacts.tilt">tilt (cytodxrx.simulation.PlantedArtifacts attribute)</a>
+</li>
+        <li><a href="python-api.html#cytodxrx.calibration.TILT_AMPLITUDE_SECOND_MOMENT">TILT_AMPLITUDE_SECOND_MOMENT (in module cytodxrx.calibration)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.decision_rules.TILT_BACKFIT_ITERATIONS">TILT_BACKFIT_ITERATIONS (in module cytodxrx.decision_rules)</a>
 </li>
@@ -1383,14 +1522,16 @@
           <li><a href="python-api.html#cytodxrx.design.PlatemapColumns.well">(cytodxrx.design.PlatemapColumns attribute)</a>
 </li>
         </ul></li>
+        <li><a href="python-api.html#cytodxrx.replicate_check.well_pairs">well_pairs() (in module cytodxrx.replicate_check)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.exceptions.WellNameError">WellNameError</a>
 </li>
         <li><a href="python-api.html#cytodxrx.plate.PlateFormat.wells">wells() (cytodxrx.plate.PlateFormat method)</a>
 </li>
-        <li><a href="python-api.html#cytodxrx.position_map.winsorized_least_squares_map">winsorized_least_squares_map() (in module cytodxrx.position_map)</a>
-</li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python-api.html#cytodxrx.position_map.winsorized_least_squares_map">winsorized_least_squares_map() (in module cytodxrx.position_map)</a>
+</li>
         <li><a href="python-api.html#cytodxrx.correction.CorrectionContext.within_kind">within_kind() (cytodxrx.correction.CorrectionContext method)</a>
 </li>
         <li><a href="python-api.html#cytodxrx.atomic_files.write_atomically">write_atomically() (in module cytodxrx.atomic_files)</a>
@@ -1443,7 +1584,7 @@
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=0130173d"></script>
+</div><script src="_static/documentation_options.js?v=f48226ad"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

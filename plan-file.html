@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Single cells and large files" href="single-cells.html"><link rel="prev" title="Benchmark" href="benchmark.html">
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="The report" href="report.html"><link rel="prev" title="Plate design" href="design.html">
         <link rel="prefetch" href="_static/with-text-for-light-bg.svg" as="image">
         <link rel="prefetch" href="_static/with-text-for-dark-bg.svg" as="image">
 
@@ -211,7 +211,11 @@
 <li class="toctree-l1"><a class="reference internal" href="corrections.html">Corrections</a></li>
 <li class="toctree-l1"><a class="reference internal" href="statistics.html">The statistics of CytoDxRx</a></li>
 <li class="toctree-l1"><a class="reference internal" href="benchmark.html">Benchmark</a></li>
+<li class="toctree-l1"><a class="reference internal" href="calibration.html">Calibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="design.html">Plate design</a></li>
 <li class="toctree-l1 current current-page"><a class="current reference internal" href="#">The correction plan file</a></li>
+<li class="toctree-l1"><a class="reference internal" href="report.html">The report</a></li>
+<li class="toctree-l1"><a class="reference internal" href="correction-tables.html">Correction tables</a></li>
 <li class="toctree-l1"><a class="reference internal" href="single-cells.html">Single cells and large files</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -260,7 +264,7 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="the-correction-plan-file">
 <h1>The correction plan file<a class="headerlink" href="#the-correction-plan-file" title="Link to this heading">¶</a></h1>
-<p><code class="docutils literal notranslate"><span class="pre">cytodxrx</span> <span class="pre">discover</span></code> writes a correction plan file, <code class="docutils literal notranslate"><span class="pre">correction_plan.yaml</span></code>, into a new folder of its run, <code class="docutils literal notranslate"><span class="pre">&lt;output-dir&gt;/&lt;run_id&gt;/</span></code>, next to the correction tables (<code class="docutils literal notranslate"><span class="pre">corrections/</span></code>), the inspection (<code class="docutils literal notranslate"><span class="pre">inspection.json</span></code>) and the report (<code class="docutils literal notranslate"><span class="pre">report.html</span></code>).
+<p><code class="docutils literal notranslate"><span class="pre">cytodxrx</span> <span class="pre">discover</span></code> writes a correction plan file, <code class="docutils literal notranslate"><span class="pre">correction_plan.yaml</span></code>, into a new folder of its run, <code class="docutils literal notranslate"><span class="pre">&lt;output-dir&gt;/&lt;run_id&gt;/</span></code>, next to the correction tables (<code class="docutils literal notranslate"><span class="pre">corrections/</span></code>, see <a class="reference internal" href="correction-tables.html"><span class="std std-doc">Correction tables</span></a>), the inspection (<code class="docutils literal notranslate"><span class="pre">inspection.json</span></code>) and the report (<code class="docutils literal notranslate"><span class="pre">report.html</span></code>, see <a class="reference internal" href="report.html"><span class="std std-doc">The report</span></a>).
 A person reads the report, changes the <code class="docutils literal notranslate"><span class="pre">status</span></code> of entries, and <code class="docutils literal notranslate"><span class="pre">cytodxrx</span> <span class="pre">apply</span></code> uses only the approved entries.</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">cytodxrx_plan</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="nt">software_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1.0</span>
@@ -340,23 +344,23 @@ Version 2 added <code class="docutils literal notranslate"><span class="pre">run
       <footer>
         
         <div class="related-pages">
-          <a class="next-page" href="single-cells.html">
+          <a class="next-page" href="report.html">
               <div class="page-info">
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">Single cells and large files</div>
+                <div class="title">The report</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="benchmark.html">
+          <a class="prev-page" href="design.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">Benchmark</div>
+                <div class="title">Plate design</div>
                 
               </div>
             </a>
@@ -405,7 +409,7 @@ Version 2 added <code class="docutils literal notranslate"><span class="pre">run
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=0130173d"></script>
+</div><script src="_static/documentation_options.js?v=f48226ad"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>
