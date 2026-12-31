@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Invariants" href="invariants.html"><link rel="prev" title="Single cells and large files" href="single-cells.html">
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Invariants" href="invariants.html"><link rel="prev" title="Command line" href="cli.html">
         <link rel="prefetch" href="_static/with-text-for-light-bg.svg" as="image">
         <link rel="prefetch" href="_static/with-text-for-dark-bg.svg" as="image">
 
@@ -220,6 +220,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="cli.html">Command line</a></li>
 <li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="invariants.html">Invariants</a></li>
 <li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
@@ -923,9 +924,9 @@ columns, other <code class="docutils literal notranslate"><span class="pre">Meta
 <dd class="field-odd"><p>list of str</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference internal" href="#cytodxrx.exceptions.ExperimentError" title="cytodxrx.exceptions.ExperimentError"><strong>ExperimentError</strong></a> – If a column is missing, a well name is not a well of the plate
-    format, a well appears twice on a plate, a plate name is missing or
-    not in the design, or a feature is not numeric.</p>
+<dd class="field-even"><p><a class="reference internal" href="#cytodxrx.exceptions.ExperimentError" title="cytodxrx.exceptions.ExperimentError"><strong>ExperimentError</strong></a> – If a column is missing, the table is empty, a well name is not a
+    well of the plate format, a well appears twice on a plate, a plate
+    name is missing or not in the design, or a feature is not numeric.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1148,16 +1149,21 @@ stripped and otherwise unchanged.</p>
 <dd><p>Read and stack profile files.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>paths</strong> (<em>sequence</em><em> of </em><em>str</em><em> or </em><em>pathlib.Path</em>) – Parquet (<code class="docutils literal notranslate"><span class="pre">.parquet</span></code>) or CSV files, in the order to stack them.</p>
+<dd class="field-odd"><p><strong>paths</strong> (<em>sequence</em><em> of </em><em>str</em><em> or </em><em>pathlib.Path</em>) – Parquet (<code class="docutils literal notranslate"><span class="pre">.parquet</span></code>) or CSV (<code class="docutils literal notranslate"><span class="pre">.csv</span></code>, <code class="docutils literal notranslate"><span class="pre">.csv.gz</span></code>) files, in the
+order to stack them.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The rows of every file, with <code class="docutils literal notranslate"><span class="pre">Metadata_Plate</span></code> read as text.</p>
+<dd class="field-even"><p>The rows of every file, with non-missing <code class="docutils literal notranslate"><span class="pre">Metadata_Plate</span></code> values read
+as text.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>pandas.DataFrame</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><strong>ValueError</strong> – If no file is given or a file has another extension.</p>
+<dd class="field-even"><ul class="simple">
+<li><p><strong>ValueError</strong> – If no file is given or a file has another extension.</p></li>
+<li><p><a class="reference internal" href="#cytodxrx.exceptions.ExperimentError" title="cytodxrx.exceptions.ExperimentError"><strong>cytodxrx.exceptions.ExperimentError</strong></a> – If the profiles have no <code class="docutils literal notranslate"><span class="pre">Metadata_Plate</span></code> column.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -3206,8 +3212,8 @@ be run again with that choice.</p></li>
 so a person can tell that the report they read belongs to the plan they edit.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.FORMAT_VERSION">
-<span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">FORMAT_VERSION</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></span><a class="headerlink" href="#cytodxrx.plan.correction_plan.FORMAT_VERSION" title="Link to this definition">¶</a></dt>
-<dd><p>The version that is written; version 1, a plan without <code class="docutils literal notranslate"><span class="pre">run_id</span></code>, is still read.</p>
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">FORMAT_VERSION</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">3</span></span><a class="headerlink" href="#cytodxrx.plan.correction_plan.FORMAT_VERSION" title="Link to this definition">¶</a></dt>
+<dd><p>The version that is written; versions 1 and 2 are still read.</p>
 </dd></dl>
 
 <dl class="py exception">
@@ -3218,7 +3224,7 @@ so a person can tell that the report they read belongs to the plan they edit.</p
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.PlanEntry">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">PlanEntry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">technical_artifact:</span> <span class="pre">str,</span> <span class="pre">status:</span> <span class="pre">str,</span> <span class="pre">found:</span> <span class="pre">bool,</span> <span class="pre">identifiability:</span> <span class="pre">str,</span> <span class="pre">assumptions:</span> <span class="pre">list[str],</span> <span class="pre">applied_before:</span> <span class="pre">list[str],</span> <span class="pre">evidence:</span> <span class="pre">dict,</span> <span class="pre">correction_table:</span> <span class="pre">dict</span> <span class="pre">|</span> <span class="pre">None,</span> <span class="pre">notes:</span> <span class="pre">list[str]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#PlanEntry"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.PlanEntry" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">PlanEntry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">technical_artifact:</span> <span class="pre">str,</span> <span class="pre">status:</span> <span class="pre">str,</span> <span class="pre">found:</span> <span class="pre">bool,</span> <span class="pre">identifiability:</span> <span class="pre">str,</span> <span class="pre">assumptions:</span> <span class="pre">list[str],</span> <span class="pre">applied_before:</span> <span class="pre">list[str],</span> <span class="pre">evidence:</span> <span class="pre">dict,</span> <span class="pre">correction_table:</span> <span class="pre">dict</span> <span class="pre">|</span> <span class="pre">None,</span> <span class="pre">notes:</span> <span class="pre">list[str]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;,</span> <span class="pre">acknowledged_assumptions:</span> <span class="pre">bool</span> <span class="pre">=</span> <span class="pre">False</span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#PlanEntry"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.PlanEntry" title="Link to this definition">¶</a></dt>
 <dd><p>One technical artifact in a correction plan.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.PlanEntry.technical_artifact">
@@ -3321,11 +3327,23 @@ None when the artifact could not be fitted.</p>
 </dl>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.PlanEntry.acknowledged_assumptions">
+<span class="sig-name descname"><span class="pre">acknowledged_assumptions</span></span><a class="headerlink" href="#cytodxrx.plan.correction_plan.PlanEntry.acknowledged_assumptions" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the reviewer confirmed <code class="docutils literal notranslate"><span class="pre">assumptions</span></code> for an
+<code class="docutils literal notranslate"><span class="pre">under_assumption</span></code> entry (required for approval in version 3 plans).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>bool, optional</p>
+</dd>
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.CorrectionPlan">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">CorrectionPlan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">software_version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">experiment_file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">experiment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decision_rules</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry" title="cytodxrx.plan.correction_plan.PlanEntry"><span class="pre">PlanEntry</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#CorrectionPlan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">CorrectionPlan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">software_version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">experiment_file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">experiment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decision_rules</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry" title="cytodxrx.plan.correction_plan.PlanEntry"><span class="pre">PlanEntry</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">input_fingerprint</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plan_integrity_sha256</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#CorrectionPlan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="Link to this definition">¶</a></dt>
 <dd><p>A correction plan.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.CorrectionPlan.software_version">
@@ -3394,6 +3412,31 @@ for a version 1 plan, which has none.</p>
 </dl>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.CorrectionPlan.input_fingerprint">
+<span class="sig-name descname"><span class="pre">input_fingerprint</span></span><a class="headerlink" href="#cytodxrx.plan.correction_plan.CorrectionPlan.input_fingerprint" title="Link to this definition">¶</a></dt>
+<dd><p>SHA-256 digests of the experiment file, barcode table, platemaps and
+profile files read by discover; None for version 1 and 2 plans.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.CorrectionPlan.plan_integrity_sha256">
+<span class="sig-name descname"><span class="pre">plan_integrity_sha256</span></span><a class="headerlink" href="#cytodxrx.plan.correction_plan.CorrectionPlan.plan_integrity_sha256" title="Link to this definition">¶</a></dt>
+<dd><p>SHA-256 digest of the plan excluding <code class="docutils literal notranslate"><span class="pre">plan_integrity_sha256</span></code>,
+<code class="docutils literal notranslate"><span class="pre">status</span></code> and <code class="docutils literal notranslate"><span class="pre">acknowledged_assumptions</span></code>; None for version 1 and 2
+plans.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str or None</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.CorrectionPlan.approved">
 <span class="sig-name descname"><span class="pre">approved</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry" title="cytodxrx.plan.correction_plan.PlanEntry"><span class="pre">PlanEntry</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#CorrectionPlan.approved"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.CorrectionPlan.approved" title="Link to this definition">¶</a></dt>
@@ -3411,6 +3454,26 @@ for a version 1 plan, which has none.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.plan_integrity_hash">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">plan_integrity_hash</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">plan</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="cytodxrx.plan.correction_plan.CorrectionPlan"><span class="pre">CorrectionPlan</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#plan_integrity_hash"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.plan_integrity_hash" title="Link to this definition">¶</a></dt>
+<dd><p>Return the SHA-256 digest of a plan’s non-review fields.</p>
+<p>Covers everything in the plan except <code class="docutils literal notranslate"><span class="pre">plan_integrity_sha256</span></code> and each
+entry’s <code class="docutils literal notranslate"><span class="pre">status</span></code> and <code class="docutils literal notranslate"><span class="pre">acknowledged_assumptions</span></code>, so a reviewer may edit
+only their approval decisions.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>plan</strong> (<a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="cytodxrx.plan.correction_plan.CorrectionPlan"><em>CorrectionPlan</em></a>) – The plan.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The hex SHA-256 digest.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.plan.correction_plan.check_correction_plan">
 <span class="sig-prename descclassname"><span class="pre">cytodxrx.plan.correction_plan.</span></span><span class="sig-name descname"><span class="pre">check_correction_plan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">plan</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan" title="cytodxrx.plan.correction_plan.CorrectionPlan"><span class="pre">CorrectionPlan</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="_modules/cytodxrx/plan/correction_plan.html#check_correction_plan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plan.correction_plan.check_correction_plan" title="Link to this definition">¶</a></dt>
 <dd><p>Check the rules of a correction plan.</p>
@@ -3420,9 +3483,10 @@ for a version 1 plan, which has none.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlanError" title="cytodxrx.plan.correction_plan.CorrectionPlanError"><strong>CorrectionPlanError</strong></a> – If a status, grade or artifact is unknown, an artifact appears twice or
-    out of order, a not-identifiable or unfitted entry is approved, or an
-    approved entry was fitted after a different set of corrections than the
-    approved ones before it.</p>
+    out of order, a not-identifiable or unfitted entry is approved, an
+    under-assumption entry is approved without acknowledging its
+    assumptions, the integrity hash fails, or an approved entry was fitted
+    after a different set of corrections than the approved ones before it.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -3457,7 +3521,8 @@ for a version 1 plan, which has none.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>The plan, with the keys in the documented order; a plan without a
-<code class="docutils literal notranslate"><span class="pre">run_id</span></code> is written as version 1.</p>
+<code class="docutils literal notranslate"><span class="pre">run_id</span></code> is written as version 1, a plan with <code class="docutils literal notranslate"><span class="pre">run_id</span></code> and without
+<code class="docutils literal notranslate"><span class="pre">input_fingerprint</span></code> as version 2, and otherwise version 3.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>dict</p>
@@ -4211,7 +4276,7 @@ squared map values).</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.position_map.shrink_amplitude">
-<span class="sig-prename descclassname"><span class="pre">cytodxrx.position_map.</span></span><span class="sig-name descname"><span class="pre">shrink_amplitude</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">amplitudes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Hashable</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Hashable</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="reference internal" href="_modules/cytodxrx/position_map.html#shrink_amplitude"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.position_map.shrink_amplitude" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.position_map.</span></span><span class="sig-name descname"><span class="pre">shrink_amplitude</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">amplitudes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Mapping</span><span class="p"><span class="pre">[</span></span><span class="pre">_Key</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">_Key</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="reference internal" href="_modules/cytodxrx/position_map.html#shrink_amplitude"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.position_map.shrink_amplitude" title="Link to this definition">¶</a></dt>
 <dd><p>Shrink one layout’s amplitude toward the other layouts (empirical Bayes).</p>
 <p>Let <code class="docutils literal notranslate"><span class="pre">a</span></code> and <code class="docutils literal notranslate"><span class="pre">se</span></code> be the amplitudes and standard errors of the other layouts.
 <code class="docutils literal notranslate"><span class="pre">tau2</span> <span class="pre">=</span> <span class="pre">max(0,</span> <span class="pre">var(a)</span> <span class="pre">-</span> <span class="pre">mean(se</span> <span class="pre">**</span> <span class="pre">2))</span></code> is the layout-to-layout variance left
@@ -5990,14 +6055,14 @@ CytoDxRx found it).</p>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="single-cells.html">
+          <a class="prev-page" href="cli.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">Single cells and large files</div>
+                <div class="title">Command line</div>
                 
               </div>
             </a>
@@ -6261,6 +6326,7 @@ CytoDxRx found it).</p>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry.evidence"><code class="docutils literal notranslate"><span class="pre">PlanEntry.evidence</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry.correction_table"><code class="docutils literal notranslate"><span class="pre">PlanEntry.correction_table</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry.notes"><code class="docutils literal notranslate"><span class="pre">PlanEntry.notes</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.plan.correction_plan.PlanEntry.acknowledged_assumptions"><code class="docutils literal notranslate"><span class="pre">PlanEntry.acknowledged_assumptions</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan</span></code></a><ul>
@@ -6270,9 +6336,12 @@ CytoDxRx found it).</p>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.decision_rules"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.decision_rules</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.entries"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.entries</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.run_id"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.run_id</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.input_fingerprint"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.input_fingerprint</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.plan_integrity_sha256"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.plan_integrity_sha256</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.CorrectionPlan.approved"><code class="docutils literal notranslate"><span class="pre">CorrectionPlan.approved()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#cytodxrx.plan.correction_plan.plan_integrity_hash"><code class="docutils literal notranslate"><span class="pre">plan_integrity_hash()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.check_correction_plan"><code class="docutils literal notranslate"><span class="pre">check_correction_plan()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.correction_plan_from_dict"><code class="docutils literal notranslate"><span class="pre">correction_plan_from_dict()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.plan.correction_plan.correction_plan_to_dict"><code class="docutils literal notranslate"><span class="pre">correction_plan_to_dict()</span></code></a></li>
@@ -6477,7 +6546,7 @@ CytoDxRx found it).</p>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=f48226ad"></script>
+</div><script src="_static/documentation_options.js?v=9111e64d"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

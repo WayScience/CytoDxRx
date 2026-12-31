@@ -219,6 +219,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../cli.html">Command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../python-api.html">Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../invariants.html">Invariants</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../glossary.html">Glossary</a></li>
@@ -715,11 +716,11 @@
                 <span class="p">)</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">differences</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">MIN_REPLICATES</span><span class="p">:</span>
         <span class="k">return</span> <span class="mf">0.0</span>
-    <span class="n">differences</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">differences</span><span class="p">)</span>
+    <span class="n">diff_array</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">differences</span><span class="p">)</span>
     <span class="n">n_outer_columns</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">context</span><span class="o">.</span><span class="n">column</span><span class="p">[</span><span class="n">outer</span><span class="p">]))</span>
     <span class="n">shared</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="n">differences</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
-        <span class="o">-</span> <span class="n">differences</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">ddof</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">differences</span><span class="p">)</span>
+        <span class="n">diff_array</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
+        <span class="o">-</span> <span class="n">diff_array</span><span class="o">.</span><span class="n">var</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">ddof</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">diff_array</span><span class="p">)</span>
         <span class="o">-</span> <span class="n">tilt_variance</span> <span class="o">/</span> <span class="n">n_outer_columns</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">shared</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">)))</span>
@@ -806,7 +807,7 @@
     <span class="c1"># the tilt map is taken out only when its test finds a tilt: fitted to noise,</span>
     <span class="c1"># the map is small but not 0</span>
     <span class="n">tilt_fitted</span> <span class="o">=</span> <span class="n">tilt</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">tilt</span><span class="o">.</span><span class="n">shift</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">found</span><span class="p">(</span><span class="n">tilt</span><span class="o">.</span><span class="n">evidence</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">tilt_fitted</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">tilt</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">tilt</span><span class="o">.</span><span class="n">shift</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">found</span><span class="p">(</span><span class="n">tilt</span><span class="o">.</span><span class="n">evidence</span><span class="p">):</span>
         <span class="n">tilt_shift</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">in_use</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">tilt</span><span class="o">.</span><span class="n">shift</span><span class="p">[:,</span> <span class="n">usable</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
     <span class="n">residual</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">in_use</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">values</span> <span class="o">-</span> <span class="n">center</span> <span class="o">+</span> <span class="n">tilt_shift</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
 
@@ -1025,7 +1026,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=f48226ad"></script>
+</div><script src="../../_static/documentation_options.js?v=9111e64d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

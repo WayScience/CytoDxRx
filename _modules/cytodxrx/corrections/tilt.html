@@ -219,6 +219,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../cli.html">Command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../python-api.html">Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../invariants.html">Invariants</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../glossary.html">Glossary</a></li>
@@ -367,7 +368,25 @@
         <span class="n">min_cells</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">compound_pattern</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Store the options; see the class docstring."""</span>
+<span class="w">        </span><span class="sd">"""Store and validate the options; see the class docstring."""</span>
+        <span class="n">valid_options</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"map_method"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"median_backfit"</span><span class="p">,</span> <span class="s2">"winsorized_least_squares"</span><span class="p">),</span>
+            <span class="s2">"amplitude_method"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"weighted_median_slope"</span><span class="p">,</span> <span class="s2">"least_squares"</span><span class="p">),</span>
+            <span class="s2">"replicate_grouping"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"compound_position"</span><span class="p">,</span> <span class="s2">"layout_well"</span><span class="p">),</span>
+            <span class="s2">"control_effect"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"row_only"</span><span class="p">,</span> <span class="s2">"full_map"</span><span class="p">),</span>
+        <span class="p">}</span>
+        <span class="n">given</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"map_method"</span><span class="p">:</span> <span class="n">map_method</span><span class="p">,</span>
+            <span class="s2">"amplitude_method"</span><span class="p">:</span> <span class="n">amplitude_method</span><span class="p">,</span>
+            <span class="s2">"replicate_grouping"</span><span class="p">:</span> <span class="n">replicate_grouping</span><span class="p">,</span>
+            <span class="s2">"control_effect"</span><span class="p">:</span> <span class="n">control_effect</span><span class="p">,</span>
+        <span class="p">}</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">given</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">value</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">valid_options</span><span class="p">[</span><span class="n">name</span><span class="p">]:</span>
+                <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be one of </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">valid_options</span><span class="p">[</span><span class="n">name</span><span class="p">])</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2">"</span>
+                <span class="p">)</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">map_method</span> <span class="o">=</span> <span class="n">map_method</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">amplitude_method</span> <span class="o">=</span> <span class="n">amplitude_method</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">replicate_grouping</span> <span class="o">=</span> <span class="n">replicate_grouping</span>
@@ -671,7 +690,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=f48226ad"></script>
+</div><script src="../../../_static/documentation_options.js?v=9111e64d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

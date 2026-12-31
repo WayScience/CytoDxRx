@@ -219,6 +219,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../cli.html">Command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../python-api.html">Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../invariants.html">Invariants</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../glossary.html">Glossary</a></li>
@@ -405,12 +406,12 @@
         <span class="n">wells</span> <span class="o">=</span> <span class="n">_control_wells_in_control_columns</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
         <span class="n">shift</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
         <span class="n">unmatched</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="c1"># the same control on the same kind of cells: two controls (such as</span>
+        <span class="c1"># DMSO and a positive control) or two kinds are never pooled</span>
+        <span class="n">biology</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">within_kind</span><span class="p">(</span><span class="n">context</span><span class="o">.</span><span class="n">compound</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">plate</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">context</span><span class="o">.</span><span class="n">plate</span><span class="p">[</span><span class="n">wells</span><span class="p">]):</span>
             <span class="n">on_plate</span> <span class="o">=</span> <span class="n">wells</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">context</span><span class="o">.</span><span class="n">plate</span> <span class="o">==</span> <span class="n">plate</span><span class="p">)</span>
             <span class="n">matched_any</span> <span class="o">=</span> <span class="kc">False</span>
-            <span class="c1"># the same control on the same kind of cells: two controls (such as</span>
-            <span class="c1"># DMSO and a positive control) or two kinds are never pooled</span>
-            <span class="n">biology</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">within_kind</span><span class="p">(</span><span class="n">context</span><span class="o">.</span><span class="n">compound</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">label</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">biology</span><span class="p">[</span><span class="n">on_plate</span><span class="p">]):</span>
                 <span class="n">of_kind</span> <span class="o">=</span> <span class="n">on_plate</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">biology</span> <span class="o">==</span> <span class="n">label</span><span class="p">)</span>
                 <span class="n">groups</span> <span class="o">=</span> <span class="p">[</span>
@@ -868,7 +869,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=f48226ad"></script>
+</div><script src="../../../_static/documentation_options.js?v=9111e64d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

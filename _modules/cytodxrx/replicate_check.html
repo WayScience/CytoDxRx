@@ -219,6 +219,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../cli.html">Command line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../python-api.html">Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../invariants.html">Invariants</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../glossary.html">Glossary</a></li>
@@ -349,6 +350,7 @@
     <span class="n">wells</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">context</span><span class="o">.</span><span class="n">is_compound</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
     <span class="n">compound</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">compound</span><span class="p">[</span><span class="n">wells</span><span class="p">]</span>
     <span class="n">position</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">row</span><span class="p">[</span><span class="n">wells</span><span class="p">]</span> <span class="o">*</span> <span class="n">context</span><span class="o">.</span><span class="n">n_columns</span> <span class="o">+</span> <span class="n">context</span><span class="o">.</span><span class="n">column</span><span class="p">[</span><span class="n">wells</span><span class="p">]</span>
+    <span class="k">assert</span> <span class="n">context</span><span class="o">.</span><span class="n">kind</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
     <span class="n">kind</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">kind</span><span class="p">[</span><span class="n">wells</span><span class="p">]</span>
     <span class="n">same_compound</span> <span class="o">=</span> <span class="n">_pairs_within</span><span class="p">(</span><span class="n">_group</span><span class="p">(</span><span class="n">compound</span><span class="p">,</span> <span class="n">kind</span><span class="p">))</span>
     <span class="n">same_position</span> <span class="o">=</span> <span class="n">_pairs_within</span><span class="p">(</span><span class="n">_group</span><span class="p">(</span><span class="n">position</span><span class="p">,</span> <span class="n">kind</span><span class="p">))</span>
@@ -414,10 +416,17 @@
         <span class="n">work</span><span class="p">[</span><span class="n">in_use</span><span class="p">]</span> <span class="o">/</span> <span class="n">spread</span><span class="p">,</span> <span class="n">context</span><span class="o">.</span><span class="n">plate</span><span class="p">[</span><span class="n">in_use</span><span class="p">]</span>
     <span class="p">)</span>
     <span class="n">rows</span> <span class="o">=</span> <span class="n">_unit_rows</span><span class="p">(</span><span class="n">standardized</span><span class="p">)</span>
-    <span class="k">return</span> <span class="p">{</span>
-        <span class="n">name</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"ij,ij-&gt;i"</span><span class="p">,</span> <span class="n">rows</span><span class="p">[</span><span class="n">first</span><span class="p">],</span> <span class="n">rows</span><span class="p">[</span><span class="n">second</span><span class="p">])</span>
-        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">)</span> <span class="ow">in</span> <span class="n">pairs</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-    <span class="p">}</span></div>
+    <span class="n">chunk_size</span> <span class="o">=</span> <span class="mi">10_000</span>
+    <span class="n">correlations</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">)</span> <span class="ow">in</span> <span class="n">pairs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">first</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">start</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">first</span><span class="p">),</span> <span class="n">chunk_size</span><span class="p">):</span>
+            <span class="n">stop</span> <span class="o">=</span> <span class="n">start</span> <span class="o">+</span> <span class="n">chunk_size</span>
+            <span class="n">result</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">stop</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span>
+                <span class="s2">"ij,ij-&gt;i"</span><span class="p">,</span> <span class="n">rows</span><span class="p">[</span><span class="n">first</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">stop</span><span class="p">]],</span> <span class="n">rows</span><span class="p">[</span><span class="n">second</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">stop</span><span class="p">]]</span>
+            <span class="p">)</span>
+        <span class="n">correlations</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">result</span>
+    <span class="k">return</span> <span class="n">correlations</span></div>
 
 
 
@@ -503,7 +512,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=f48226ad"></script>
+</div><script src="../../_static/documentation_options.js?v=9111e64d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
