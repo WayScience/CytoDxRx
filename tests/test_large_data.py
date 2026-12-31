@@ -38,7 +38,12 @@ KEY = ["Metadata_Plate", "Metadata_Well"]
 def _approve_proposed(run_dir: Path) -> Path:
     """Approve what discover proposed, as a person who agrees with it would."""
     plan = run_dir / "correction_plan.yaml"
-    plan.write_text(plan.read_text().replace("status: proposed", "status: approved"))
+    text = plan.read_text(encoding="utf-8")
+    text = text.replace("status: proposed", "status: approved")
+    text = text.replace(
+        "acknowledged_assumptions: false", "acknowledged_assumptions: true"
+    )
+    plan.write_text(text, encoding="utf-8")
     return plan
 
 
