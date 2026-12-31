@@ -275,16 +275,18 @@ def _null_groups(
             plate_counts: dict[str, int] = {}
             for plate in context.plate[group]:
                 plate_counts[plate] = plate_counts.get(plate, 0) + 1
-            if any(
-                len(controls[plate]) < count for plate, count in plate_counts.items()
-            ):
+            if any(len(controls[plate]) == 0 for plate in plate_counts):
                 continue
             wells = [
                 int(well)
                 for plate, count in plate_counts.items()
-                for well in rng.choice(controls[plate], size=count, replace=False)
+                for well in rng.choice(
+                    controls[plate],
+                    size=count,
+                    replace=len(controls[plate]) <= count,
+                )
             ]
-            if len(wells) >= MIN_REPLICATES:
+            if len(set(wells)) >= MIN_REPLICATES:
                 groups.append(np.array(wells))
     return groups
 
@@ -575,9 +577,9 @@ def fit_simulation_parameters(
         quiet = residual - np.outer(centered_count, slopes) * well_noise
     tilt_units = tilt_shift / well_noise
     quiet_units = quiet / well_noise
-    n_features = round(
-        participation_ratio(_centered_within(quiet_units, control_groups))
-    )
+    centered_quiet = _centered_within(quiet_units, control_groups)
+    live = centered_quiet.std(axis=0) > 0
+    n_features = round(participation_ratio(centered_quiet[:, live]))
 
     compounds = _groups(identity, np.where(context.is_compound)[0])
     share, size, compound_noise, growth = _effect_fit(

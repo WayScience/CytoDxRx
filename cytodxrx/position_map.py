@@ -222,7 +222,7 @@ def weighted_median_slope(profiles: np.ndarray, map_values: np.ndarray) -> float
     cumulative = np.cumsum(weight[order])
     half = cumulative[-1] / 2
     idx = int(np.searchsorted(cumulative, half))
-    if np.isclose(cumulative[idx], half) and idx + 1 < len(order):
+    if np.isclose(cumulative[idx], half, rtol=1e-12, atol=0.0) and idx + 1 < len(order):
         return float((slope[order[idx]] + slope[order[idx + 1]]) / 2)
     return float(slope[order[idx]])
 
@@ -292,10 +292,17 @@ def shrink_amplitude(
     variances_within = errors**2
     if np.all(variances_within > 0):
         weights = 1.0 / variances_within
-        w_sum = float(weights.sum())
-        fixed_mean = float(np.sum(weights * values) / w_sum)
+        w_max = float(weights.max())
+        scaled = weights / w_max
+        s_sum = float(scaled.sum())
+        fixed_mean = float(np.sum(scaled * values) / s_sum)
         q_stat = float(np.sum(weights * (values - fixed_mean) ** 2))
-        c_denom = w_sum - float(np.sum(weights**2)) / w_sum
+        # Numerically stable form of C = sum(w) - sum(w^2) / sum(w):
+        # avoids catastrophic cancellation when one weight dominates.
+        other_sums = np.array(
+            [float(np.sum(np.delete(scaled, i))) for i in range(len(scaled))]
+        )
+        c_denom = w_max * float(np.sum(scaled * other_sums)) / s_sum
         tau2 = max(0.0, (q_stat - (len(values) - 1)) / c_denom) if c_denom > 0 else 0.0
     else:
         tau2 = max(0.0, float(values.var(ddof=1)) - float(np.mean(variances_within)))

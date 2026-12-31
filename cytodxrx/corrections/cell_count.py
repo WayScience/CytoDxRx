@@ -119,17 +119,19 @@ def _control_covariate(
     return counted_controls, centered_log_count
 
 
-def _winsorize_control_log_counts(centered_log_count: np.ndarray) -> np.ndarray:
-    """Cap extreme control log-count deviations at 3 robust SDs around 0.
+def _control_leverage_weights(centered_log_count: np.ndarray) -> np.ndarray:
+    """Return bounded-influence (Huber-style) weights in ``(0, 1]`` for controls.
 
-    Prevents a single near-empty control well from exercising extreme leverage
-    on the OLS slope while leaving typical control wells untouched.
+    Down-weights extreme control log-count deviations beyond 3 robust SDs while
+    keeping both normal-equation terms on the original predictor scale, so a
+    true linear slope is preserved without inflation.
     """
     mad = float(np.median(np.abs(centered_log_count)))
     if mad <= 0:
-        return centered_log_count
+        return np.ones_like(centered_log_count, dtype=float)
     limit = 3.0 * MAD_TO_STANDARD_DEVIATION * mad
-    return np.clip(centered_log_count, -limit, limit)
+    abs_x = np.abs(centered_log_count)
+    return np.where(abs_x > limit, limit / np.maximum(abs_x, limit), 1.0)
 
 
 def _observed_covariate(
@@ -343,10 +345,11 @@ class CellCountAdjustment(Correction):
                 "and kind of cells"
             )
             raise ValueError(msg)
-        # robustified least-squares slope through the origin, one per feature
-        fit_log_count = _winsorize_control_log_counts(centered_log_count)
-        slope = (fit_log_count[:, None] * centered_features).sum(axis=0) / (
-            fit_log_count**2
+        # bounded-influence weighted least-squares slope through the origin
+        weights = _control_leverage_weights(centered_log_count)
+        weighted_x = weights * centered_log_count
+        slope = (weighted_x[:, None] * centered_features).sum(axis=0) / (
+            weighted_x * centered_log_count
         ).sum()
 
         if self.mode == TECHNICAL:

@@ -245,7 +245,7 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
     order_level = SIGNIFICANCE_LEVEL / n_order_tests
     identifier_order["follows_identifier_order"] = (
         identifier_order[["p_row_by_row", "p_column_by_column"]].min(axis=1)
-        < order_level
+        <= order_level
     )
     limitations: dict[str, Any] = {
         "control_well_differences": _records(control_differences),
@@ -262,7 +262,7 @@ def inspect_experiment(experiment_file: ExperimentFile) -> dict[str, Any]:
             platemaps, columns.compound, experiment_file.label_column
         )
         label_test = check_labels_against_position(design, labels)
-        label_test["follows_position"] = label_test["p_value"] < SIGNIFICANCE_LEVEL / 2
+        label_test["follows_position"] = label_test["p_value"] <= SIGNIFICANCE_LEVEL / 2
         limitations["labels"] = {
             "label_column": experiment_file.label_column,
             "level_per_test": SIGNIFICANCE_LEVEL / 2,

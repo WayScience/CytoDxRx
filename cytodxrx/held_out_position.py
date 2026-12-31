@@ -217,9 +217,12 @@ def held_out_map_test(
         order = np.arange(len(profiles.values))
         for members in members_of.values():
             order[members] = rng.permutation(members)
-        null[draw] = _statistic(
+        stat = _statistic(
             profiles.rows[order], profiles.columns[order], folds, plate_size
         )
+        # A shuffled draw whose held-out predictions are constant has 0
+        # correlation with the observed profiles (while NaN observed stays untested).
+        null[draw] = 0.0 if np.isnan(stat) else stat
     return permutation_evidence(
         observed,
         null,

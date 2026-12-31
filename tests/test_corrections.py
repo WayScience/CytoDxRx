@@ -624,3 +624,62 @@ def test_winsorized_tilt_row_only_does_not_leak_column_offset_into_controls() ->
         control_effect="row_only",
     ).fit(values, context)
     assert np.abs(fitted.shift[context.is_control]).max() < 1e-10
+
+
+def test_cell_count_leverage_weights_preserve_exact_linear_slope() -> None:
+    # An extreme low-count control well (count=1 vs 900..1040) must not inflate
+    # a true linear slope of 1.0 when y == centered log(count).
+    counts = [1.0] + [900.0 + 10.0 * i for i in range(15)]
+    n = len(counts)
+    context = _context(
+        ["P"] * n,
+        ["control"] * n,
+        [2] * n,
+        row=list(range(n)),
+        cell_count=counts,
+    )
+    log_c = np.log(np.array(counts))
+    values = (log_c - log_c.mean())[:, None]
+    fitted = CellCountAdjustment(mode="observed").fit(values, context)
+    assert fitted.parameters["slopes"]["slope"].iloc[0] == pytest.approx(1.0, rel=1e-6)
+
+
+def test_tilt_loo_amplitudes_convert_into_final_map_scale() -> None:
+    # Two layouts with true tilt amplitudes 1 and 3 on the same map M:
+    # LOO amplitudes must be converted into the shared map's scale so both
+    # layouts are corrected accurately.
+    rows, cols, roles, plates, layouts, compounds = [], [], [], [], [], []
+    for layout in (0, 1):
+        plate = f"P{layout}"
+        for r in range(4):
+            for c in range(1, 5):
+                plates.append(plate)
+                layouts.append(layout)
+                roles.append("compound")
+                rows.append(r)
+                cols.append(c)
+                compounds.append(f"C{layout}_{r}_{c}")
+    context = CorrectionContext(
+        features=("f",),
+        plate=np.array(plates),
+        well=np.array(
+            [f"{chr(65 + r)}{c:02d}" for r, c in zip(rows, cols, strict=True)]
+        ),
+        role=np.array(roles),
+        row=np.array(rows),
+        column=np.array(cols),
+        compound=np.array(compounds, dtype=object),
+        plate_layout=np.array(layouts),
+        cell_count=np.full(len(plates), np.nan),
+        n_rows=4,
+        n_columns=4,
+    )
+    base = (context.row - 1.5) + (context.column - 2.5)
+    amp = np.where(context.plate_layout == 0, 1.0, 3.0)
+    values = (amp * base)[:, None]
+    fitted = TiltCorrection(
+        map_method="winsorized_least_squares",
+        amplitude_method="least_squares",
+        replicate_grouping="layout_well",
+    ).fit(values, context)
+    assert np.abs(values + fitted.shift).max() < 1e-10

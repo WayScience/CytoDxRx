@@ -9,7 +9,7 @@ Full bibliographic details for every citation appear in [CITATION.cff](https://g
 - $x_{w,f}$: value of feature $f$ in well $w$, in the original units of the profiles.
 - $p(w)$, $r(w)$, $c(w)$, $L(w)$: plate, row, column, and plate layout of well $w$.
 - $u(w)$: control identity in a control well (e.g., DMSO).
-- $k(w)$: biological kind of cells in well $w$ from `biology_columns` (one kind when none are given). Every correction compares only wells of the same kind (and, for controls, the same control) so biological differences between cell types or controls are never fitted as technical artifacts.
+- $k(w)$: biological kind of cells in well $w$ from `biology_columns` (one kind when none are given). By default, every correction compares only wells of the same kind (and, for controls, the same control) so biological differences between cell types or controls are never fitted as technical artifacts. The exception is the legacy pccma option `ControlInteriorMatching(reference="compounds")`, which pools compound wells across kinds within each layout and is never used by `discover`.
 - Every correction is an **additive shift** $\delta_{w,f}$ in original units: $x'_{w,f} = x_{w,f} + \delta_{w,f}$. Because every cell in well $w$ receives the same shift, the median of the corrected cells equals the corrected well profile.
 
 ---
@@ -250,7 +250,7 @@ With the default `control_effect = row_only`, wells outside the compound columns
 
 ## 5. Detection: permutation tests
 
-**In plain English.** CytoDxRx never applies a correction just because a model can be fitted. Every artifact must pass a permutation test: we shuffle the labels that create the artifact $B = 999$ times (keeping plate, control, and cell-kind structure intact) and ask how often pure chance produces a pattern as strong as the real data.
+**In plain English.** By default, CytoDxRx proposes a correction only when its permutation test finds the artifact (though callers can explicitly override this via `discover --include` for an identifiable artifact or a custom `apply_when` in `run_corrections`). For each test, we shuffle the labels that create the artifact $B = 999$ times (keeping plate, control, and cell-kind structure intact) and ask how often pure chance produces a pattern as strong as the real data.
 
 **Derivation.** Using the exact Monte Carlo permutation p-value of Phipson & Smyth (2010):
 

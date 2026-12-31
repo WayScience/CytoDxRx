@@ -4,8 +4,9 @@
 On many plates the control wells of one control column differ from those of
 another by a plate-specific offset, although they hold the same substance.
 Within each plate, control, kind of cells and feature, the control wells of each
-control column are mapped, keeping their ranks, onto the pooled distribution of
-the plate's wells of that control and kind in all control columns.
+control column are mapped, keeping their ranks, onto the rank-averaged quantile
+reference (Bolstad et al. 2003) across all control columns of that plate, control
+and kind.
 Only columns that hold controls and no compounds take part. Matching within one
 kind of cells keeps the difference between kinds, which is biology: pooling a
 column of mostly healthy cells with one of mostly failing cells would pull both
@@ -114,7 +115,7 @@ class ControlColumnAlignment(Correction):
         )
 
     def fit(self, values: np.ndarray, context: CorrectionContext) -> FittedCorrection:
-        """Map the controls of each control column onto the plate's pooled controls.
+        """Map each control column onto the rank-averaged quantile reference.
 
         Parameters
         ----------
@@ -439,14 +440,22 @@ class ControlInteriorMatching(Correction):
 def _raw_robust_spread(
     values: np.ndarray, strata: np.ndarray | None = None
 ) -> np.ndarray:
-    """Return 1.4826 times the within-stratum MAD of each column (may be 0)."""
+    """Return 1.4826 times the within-stratum MAD over replicated strata (may be 0).
+
+    Singleton strata (1 well) always have zero residual and are excluded from
+    the residual pool so they cannot force the pooled MAD to 0.
+    """
     if strata is None:
         residuals = values - np.median(values, axis=0)
     else:
-        residuals = np.empty_like(values, dtype=float)
-        for label in dict.fromkeys(strata):
-            members = strata == label
-            residuals[members] = values[members] - np.median(values[members], axis=0)
+        parts = [
+            values[members] - np.median(values[members], axis=0)
+            for label in dict.fromkeys(strata)
+            if int((members := strata == label).sum()) >= MIN_WELLS_PER_GROUP
+        ]
+        if not parts:
+            return np.zeros(values.shape[1], dtype=float)
+        residuals = np.vstack(parts)
     mad = np.median(np.abs(residuals), axis=0)
     return MAD_TO_STANDARD_DEVIATION * mad
 

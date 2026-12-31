@@ -153,16 +153,22 @@ def _control_wells_by_plate(
 def _centered_control_residuals(
     control_values: np.ndarray, strata: np.ndarray | None
 ) -> np.ndarray:
-    """Return control values centered within each stratum (control and kind)."""
+    """Return control residuals centered within replicated strata.
+
+    Singleton strata (1 well) always have zero residual and provide no spread
+    information, so they are excluded from the noise pool; if no stratum has at
+    least two wells, returns an array of zeros (resulting in MAD 0).
+    """
     if strata is None:
         return control_values - np.median(control_values, axis=0)
-    residuals = np.empty_like(control_values, dtype=float)
-    for label in dict.fromkeys(strata):
-        members = strata == label
-        residuals[members] = control_values[members] - np.median(
-            control_values[members], axis=0
-        )
-    return residuals
+    parts = [
+        control_values[members] - np.median(control_values[members], axis=0)
+        for label in dict.fromkeys(strata)
+        if int((members := strata == label).sum()) >= 2  # noqa: PLR2004
+    ]
+    if not parts:
+        return np.zeros((1, control_values.shape[1]), dtype=float)
+    return np.vstack(parts)
 
 
 def fit_plate_scale(

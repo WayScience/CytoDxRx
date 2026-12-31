@@ -179,3 +179,20 @@ def test_batches_of_one_compound_are_left_out_together_with_a_pattern() -> None:
     assert TiltCorrection().detect(values, context).statistic > 0.4
     with_pattern = TiltCorrection(compound_pattern=r"^(K\d+)-")
     assert not with_pattern.detect(values, context).tested
+
+
+def test_within_kind_permutation_handles_heteroscedastic_kinds() -> None:
+    # Kind A sits in rows 0-3 with small variance; Kind B sits in rows 4-7 with
+    # large variance, pure noise (no tilt). Shuffling within (layout, kind)
+    # preserves kind-specific variance and keeps the null well-behaved.
+    rng = np.random.default_rng(7)
+    rows = np.tile(np.repeat(np.arange(8), 4), 2)
+    cols = np.tile(np.tile(np.arange(4), 8), 2)
+    layouts = np.repeat([0, 1], 32)
+    kinds = np.where(rows < 4, "A", "B")
+    scales = np.where(kinds == "A", 0.1, 5.0)[:, None]
+    values = rng.normal(size=(len(rows), 10)) * scales
+    profiles = CompoundProfiles(values, rows, cols, layouts, kinds=kinds)
+    evidence = held_out_map_test(profiles, 8, 4, n_permutations=99, seed=0)
+    assert evidence.tested
+    assert evidence.p_value > 0.05

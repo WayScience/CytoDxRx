@@ -238,22 +238,26 @@ class TiltCorrection(Correction):
 
     def _amplitude_map(
         self,
-        profiles: CompoundProfiles,
+        values: np.ndarray,
+        wells: np.ndarray,
         layout: Hashable,
         tilt_map: RowColumnMap,
         context: CorrectionContext,
     ) -> tuple[RowColumnMap, bool]:
-        """Return the leave-one-layout-out map for ``layout``, or ``tilt_map``."""
-        other_mask = profiles.layouts != layout
-        if not other_mask.any():
+        """Return the leave-one-layout-out map for ``layout``, or ``tilt_map``.
+
+        Excludes held-out layout wells before averaging compound profiles so no
+        values from ``layout`` can leak into the training map.
+        """
+        other_wells = wells[context.plate_layout[wells] != layout]
+        if len(other_wells) == 0:
             return tilt_map, True
-        other_profiles = CompoundProfiles(
-            profiles.values[other_mask],
-            profiles.rows[other_mask],
-            profiles.columns[other_mask],
-            profiles.layouts[other_mask],
-            None if profiles.compounds is None else profiles.compounds[other_mask],
-            None if profiles.kinds is None else profiles.kinds[other_mask],
+        other_profiles = compound_profiles(
+            values,
+            context,
+            other_wells,
+            self.replicate_grouping,
+            self.compound_pattern,
         )
         return self.fit_map(other_profiles, context), False
 
@@ -320,12 +324,21 @@ class TiltCorrection(Correction):
                     self.compound_pattern,
                 )
             amp_map, in_sample = self._amplitude_map(
-                profiles, layout, tilt_map, context
+                values, wells, layout, tilt_map, context
             )
             single_layout_in_sample |= in_sample
             map_values = amp_map.at(layout_profiles.rows, layout_profiles.columns)
             if not (map_values * map_values).sum() > 0:
                 continue  # the map is 0 at every position of this layout
+            # Convert the LOO-map amplitude and SE into the shared tilt_map's
+            # scale so shrinkage and final application use common map units.
+            final_values = tilt_map.at(layout_profiles.rows, layout_profiles.columns)
+            final_energy = float((final_values * final_values).sum())
+            scale_to_final = (
+                float((map_values * final_values).sum()) / final_energy
+                if final_energy > 0
+                else 1.0
+            )
             n_profiles = len(layout_profiles.values)
             # a resample that lands only where the map is 0 carries no amplitude
             # and is left out of the standard error
@@ -334,11 +347,12 @@ class TiltCorrection(Correction):
             )
             bootstrap_amplitudes = [
                 self.amplitude(layout_profiles.values[draw], map_values[draw])
+                * scale_to_final
                 for draw in draws
                 if (map_values[draw] * map_values[draw]).sum() > 0
             ]
             raw_amplitudes[layout] = (
-                self.amplitude(layout_profiles.values, map_values),
+                self.amplitude(layout_profiles.values, map_values) * scale_to_final,
                 float(np.std(bootstrap_amplitudes, ddof=1))
                 if len(bootstrap_amplitudes) > 1
                 else 0.0,

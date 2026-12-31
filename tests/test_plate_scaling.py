@@ -45,6 +45,21 @@ def test_features_that_do_not_vary_on_every_plate_are_flagged() -> None:
     ]
 
 
+def test_singleton_control_strata_do_not_force_mad_to_zero() -> None:
+    # 4 replicated DMSO wells (spread 1.4826) plus 5 singleton controls.
+    values = np.array(
+        [[0.0], [1.0], [2.0], [3.0], [10.0], [20.0], [30.0], [40.0], [50.0]]
+    )
+    plates = np.array(["P"] * 9)
+    is_control = np.ones(9, dtype=bool)
+    stratum = np.array(["DMSO"] * 4 + [f"S{i}" for i in range(5)])
+    assert variant_features(values, plates, is_control, stratum=stratum).tolist() == [
+        True
+    ]
+    scale = fit_plate_scale(values, plates, is_control, stratum=stratum)
+    assert float(scale.scale[0, 0]) == pytest.approx(1.4826)
+
+
 def test_a_plate_needs_three_controls() -> None:
     with pytest.raises(ExperimentError, match="fewer than 3"):
         fit_plate_scale(np.zeros((2, 1)), np.array(["P", "P"]), np.array([True, True]))

@@ -51,6 +51,17 @@ def test_shrinkage_by_hand() -> None:
         shrink_amplitude({"a": (1.0, 0.0), "b": (1.0, 0.1), "c": (1.0, 0.1)}, "a")
         == 1.0
     )
+    # Near-zero positive SE alongside noisy units must not cancel C to zero.
+    stable = shrink_amplitude(
+        {"a": (1.0, 1e-10), "b": (2.0, 0.1), "c": (3.0, 0.1)}, "c"
+    )
+    assert stable == pytest.approx(2.992010596, rel=1e-5)
+
+
+def test_weighted_median_slope_is_scale_invariant_for_small_weights() -> None:
+    map_values = np.array([[-3.0, -1.0], [3.0, 1.0]]) * 1e-5
+    profiles = map_values * np.array([1.0, 9.0])
+    assert weighted_median_slope(profiles, map_values) == pytest.approx(1.0)
 
 
 estimates = st.tuples(st.floats(-5, 5), st.floats(0.01, 2))
