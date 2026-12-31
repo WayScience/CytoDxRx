@@ -112,3 +112,17 @@ def test_cardiac_pathways_are_read_from_the_platemap() -> None:
 def test_a_compound_with_two_labels_is_left_out() -> None:
     platemap = pd.DataFrame({"compound": ["x", "x", "y"], "label": ["a", "b", "c"]})
     assert labels_from_platemaps({"m": platemap}, "compound", "label") == {"y": "c"}
+
+
+@pytest.mark.parametrize(
+    "platemaps",
+    [
+        {},
+        {"m": pd.DataFrame({"compound": ["x", "y"]})},
+    ],
+    ids=["empty platemaps", "missing label column"],
+)
+def test_labels_from_platemaps_returns_empty_when_no_label_column(
+    platemaps: dict[str, pd.DataFrame],
+) -> None:
+    assert labels_from_platemaps(platemaps, "compound", "label") == {}

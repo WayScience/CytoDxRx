@@ -22,6 +22,7 @@ from cytodxrx.design import (
     assign_role,
     build_experiment_design,
     read_experiment_design,
+    read_platemaps,
     render_roles,
     role_problem,
 )
@@ -362,3 +363,27 @@ def test_plate_names_are_used_as_given() -> None:
         build_experiment_design(
             _barcodes(("  ", "m")), {"m": platemap}, (1, 1), BARCODES, PLAIN
         )
+
+
+def test_empty_barcode_table_raises_design_error() -> None:
+    platemap = _platemap([("A01", "BRD-1", None)])
+    empty = pd.DataFrame({"plate": pd.Series(dtype=str), "map": pd.Series(dtype=str)})
+    with pytest.raises(DesignError, match="no rows"):
+        build_experiment_design(empty, {"m": platemap}, (1, 1), BARCODES, PLAIN)
+
+
+@pytest.mark.parametrize(
+    "bad_name",
+    ["/etc/passwd", "../outside.csv"],
+    ids=["absolute path", "parent traversal"],
+)
+def test_read_platemaps_rejects_paths_outside_platemap_dir(
+    tmp_path: Path, bad_name: str
+) -> None:
+    platemap_dir = tmp_path / "platemaps"
+    platemap_dir.mkdir()
+    (tmp_path / "outside.csv").write_text("well,compound\nA01,C1\n", encoding="utf-8")
+    barcodes = tmp_path / "barcode.csv"
+    barcodes.write_text(f"plate,map\nP1,{bad_name}\n", encoding="utf-8")
+    with pytest.raises(DesignError, match="points outside"):
+        read_platemaps(barcodes, platemap_dir, BARCODES)

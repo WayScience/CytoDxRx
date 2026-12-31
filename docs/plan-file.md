@@ -63,8 +63,9 @@ Earlier runs are kept until a person deletes them.
 
 - `discover` proposes an entry when its test finds the artifact and the design can separate it from biology; otherwise it writes the entry as `rejected`.
   `--include` proposes an identifiable artifact even if its test does not find it, and `--exclude` leaves an artifact out.
-- A person changes an entry's `status` to `approved` or `rejected` and, for `under_assumption` entries, sets `acknowledged_assumptions: true` after reviewing its listed `assumptions`.
-  Nothing else in the file may be edited: `plan_integrity_sha256` covers every other field, and `apply` stops if any other field was modified.
+- In a version 3 plan, a person changes an entry's `status` to `approved` or `rejected` and, for `under_assumption` entries, sets `acknowledged_assumptions: true` after reviewing its listed `assumptions`.
+  Nothing else in a version 3 plan may be edited: `plan_integrity_sha256` covers every other field, and `apply` stops if any other field was modified.
+  In version 1 and 2 plans, change only `status` (do not add `acknowledged_assumptions`).
 - `apply` applies only `approved` entries, in the package's fixed order.
 - An entry that is `not_identifiable`, or that could not be fitted, cannot be approved.
 - An entry that is `under_assumption` can be approved only when `acknowledged_assumptions: true` (version 3 plans).

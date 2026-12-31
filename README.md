@@ -80,6 +80,8 @@ uv run cytodxrx discover demo/experiment.yaml --output-dir demo/out
 
 # 3. Review: open demo/out/<run_id>/report.html, then edit correction_plan.yaml
 #    and change "status: proposed" to "status: approved" (or "rejected").
+#    For each under_assumption entry you approve, also set
+#    "acknowledged_assumptions: true" after reviewing its assumptions.
 plan=$(ls demo/out/*/correction_plan.yaml | tail -n 1)
 
 # 4. Apply approved corrections to well-level profiles (writes demo/corrected.parquet
@@ -110,8 +112,9 @@ print(describe_inspection(inspect_experiment(experiment)))
 result = discover_corrections(experiment, "demo/out")
 
 # 3. Review result.run_dir / "report.html" and edit result.plan_path
-#    to set status: approved (or rejected). Calling apply before approving
-#    returns unmodified profiles.
+#    to set status: approved (or rejected). For each under_assumption entry
+#    you approve, also set acknowledged_assumptions: true after reviewing its
+#    assumptions. Calling apply before approving returns unmodified profiles.
 
 # 4. Apply approved corrections to well-level or single-cell profiles
 corrected_wells, provenance = apply_correction_plan(result.plan_path, result.profiles)

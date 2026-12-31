@@ -54,7 +54,11 @@ def run_toy_example(folder: Path) -> dict:
     inspection = inspect_experiment(experiment)
     result = discover_corrections(experiment, folder / "out")
     plan = result.plan_path
-    plan.write_text(plan.read_text().replace("status: proposed", "status: approved"))
+    text = plan.read_text().replace("status: proposed", "status: approved")
+    text = text.replace(
+        "acknowledged_assumptions: false", "acknowledged_assumptions: true"
+    )
+    plan.write_text(text)
     corrected, _ = apply_correction_plan(plan, result.profiles)
     platemap = pd.read_csv(folder / "platemaps" / "layout_0.csv")
     return {

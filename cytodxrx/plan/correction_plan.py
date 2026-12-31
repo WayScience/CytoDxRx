@@ -284,6 +284,9 @@ def check_correction_plan(plan: CorrectionPlan) -> None:
         msg = f"entries must appear once each, in the order {list(CORRECTION_ORDER)}"
         raise CorrectionPlanError(msg)
     has_integrity = _is_v3(plan)
+    if has_integrity and plan.run_id is None:
+        msg = "a version 3 correction plan requires run_id"
+        raise CorrectionPlanError(msg)
     if (
         plan.plan_integrity_sha256 is not None
         and plan.plan_integrity_sha256 != plan_integrity_hash(plan)

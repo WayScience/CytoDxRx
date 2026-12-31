@@ -23,6 +23,7 @@ from cytodxrx.experiment_file import read_experiment_file
 from cytodxrx.plan.apply import apply_correction_plan, apply_correction_plan_to_parquet
 from cytodxrx.plan.correction_plan import (
     CorrectionPlanError,
+    check_correction_plan,
     correction_plan_from_dict,
     correction_plan_to_dict,
     read_correction_plan,
@@ -626,6 +627,11 @@ def test_v3_plan_requires_assumption_acknowledgement_and_integrity(
     raw["entries"][0]["notes"].append("tampered")
     with pytest.raises(CorrectionPlanError, match="integrity check failed"):
         correction_plan_from_dict(raw)
+
+    # A programmatically constructed plan with v3 fields must have a run_id.
+    plan.run_id = None
+    with pytest.raises(CorrectionPlanError, match="requires run_id"):
+        check_correction_plan(plan)
 
 
 def test_plan_rejects_bool_version_and_scalar_lists(

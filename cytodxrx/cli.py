@@ -56,7 +56,9 @@ def _discover(arguments: argparse.Namespace) -> int:
         )
     sys.stdout.write(
         f"\nwrote {result.plan_path} and {result.run_dir / 'report.html'}\n"
-        "read the report, set each status to approved or rejected, then run apply\n"
+        "read the report, set each status to approved or rejected, set "
+        "acknowledged_assumptions: true for each approved under_assumption entry, "
+        "then run apply\n"
     )
     return 0
 

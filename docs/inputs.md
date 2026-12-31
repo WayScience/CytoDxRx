@@ -96,6 +96,7 @@ Platemaps that contradict themselves, for example a control well with a compound
 ## Outputs
 
 - **Correction tables** (`.parquet`), keyed on plate and well: one shift per well and feature, in original units.
-- **Corrected profiles**, in the original units, paired with a `<output>.provenance.json` sidecar recording the plan checksum, `run_id`, and applied tables.
+- **Corrected profiles**, in the original units.
+  `cytodxrx apply` writes a `<output>.provenance.json` sidecar alongside the output (recording the plan checksum, `run_id`, and applied tables); the Python API returns the provenance record so callers can write it with `write_provenance` or `publish_with_provenance`.
 - **The correction plan file**, which records what was found and what a person approved.
 - **A report** for the person who reviews the correction plan.

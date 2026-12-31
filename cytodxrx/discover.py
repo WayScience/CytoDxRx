@@ -229,14 +229,16 @@ def _input_fingerprint(
             experiment_file.platemap_dir / f"{name}.csv",
         ):
             if candidate.is_file():
-                platemap_hashes[candidate.name] = _sha256_file(candidate)
+                key = candidate.relative_to(experiment_file.platemap_dir).as_posix()
+                platemap_hashes[key] = _sha256_file(candidate)
                 break
     return {
         "experiment_file": _sha256_file(experiment_file.path),
         "barcode_file": _sha256_file(experiment_file.barcode_file),
         "platemaps": platemap_hashes,
         "profiles": {
-            path.name: _sha256_file(path) for path in experiment_file.profiles
+            _relative(path, experiment_file.path.parent): _sha256_file(path)
+            for path in experiment_file.profiles
         },
     }
 
