@@ -155,6 +155,11 @@ Full documentation: [wayscience.github.io/CytoDxRx](https://wayscience.github.io
 - [Corrections](docs/corrections.md) & [Statistics](docs/statistics.md) — methods, formulas, and worked examples
 - [Correction plan](docs/plan-file.md) & [Report](docs/report.md) — reviewing, approving, and auditing runs
 
+## Development
+
+CytoDxRx is developed by the Way Lab with Google Antigravity (Gemini Neon) and Claude as AI coding partners.
+All statistical tests and correction decisions in the package itself are rule-based and deterministic, with no language model in the runtime decision path.
+
 ## Contributing and license
 
 See [CONTRIBUTING.md](https://github.com/WayScience/CytoDxRx/blob/main/CONTRIBUTING.md).
