@@ -28,6 +28,24 @@ MIN_WELLS_PER_GROUP = 2
 MIN_CONTROL_WELLS_PER_PLATE = 3
 """The fewest control wells a plate needs to be scaled on its controls."""
 
+MIN_INTERIOR_CONTROLS_PER_LAYOUT = 16
+"""The fewest control wells among the compounds of a plate layout that the design
+study found enough to test the control-to-interior offset.
+
+With 16 DMSO wells among the compounds, an offset of half the well noise was found
+in 95 to 100% of simulated screens calibrated to three real ones; with 4 or 8, in
+60 to 88%. Inspect warns below it; see ``docs/design.md``.
+"""
+
+MIN_CONTROL_WELLS_FOR_CELL_COUNT = 48
+"""The fewest control wells per plate with which the design study found the cell-count
+test reliable.
+
+With 48 (two control columns and 16 among the compounds of a 384-well plate), a
+slope of one noise unit per unit of log count was found in 98 to 100% of screens;
+with 16, in 22 to 68%. Inspect warns below it; see ``docs/design.md``.
+"""
+
 MIN_ABS_COEFFICIENT_OF_VARIATION = 1e-3
 """A feature varies in the controls of a plate when its MAD over median is above this.
 

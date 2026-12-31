@@ -244,3 +244,38 @@ def test_controls_listed_by_name_get_the_interior_offset() -> None:
     outer = _in_use(experiment)["Metadata_Column"].isin([2, 11]).to_numpy()
     assert (artifact[outer] != 0).all()
     assert (artifact[~outer] == 0).all()
+
+
+@pytest.mark.parametrize(
+    ("placement", "rows", "columns"),
+    [
+        ("column", {"A", "B", "C", "D", "E", "F", "G", "H"}, {7}),
+        ("edge_rows", {"A", "H"}, None),
+    ],
+)
+def test_interior_controls_can_be_placed_together(
+    placement: str, rows: set[str], columns: set[int] | None
+) -> None:
+    # Eight DMSO wells among the compounds, in the same wells of every layout:
+    # filling the middle compound column (7 of 3 to 10), or along the top and
+    # bottom rows.
+    experiment = simulate_experiment(interior_controls=8, interior_placement=placement)
+    design = experiment.design
+    interior = design[
+        (design["Metadata_Role"] == "control")
+        & design["Metadata_Column"].between(3, 10)
+    ]
+    per_plate = interior.groupby("Metadata_Plate")["Metadata_Well"].apply(frozenset)
+    assert per_plate.nunique() == 1
+    assert (interior.groupby("Metadata_Plate").size() == 8).all()
+    assert set(interior["Metadata_Row"]) <= rows
+    if columns is not None:
+        assert set(interior["Metadata_Column"]) == columns
+
+
+def test_a_design_without_control_columns_holds_controls_only_among_compounds() -> None:
+    experiment = simulate_experiment(interior_controls=8, control_columns=())
+    design = experiment.design[experiment.design["Metadata_Role"] != "empty"]
+    assert set(design["Metadata_Column"]) == set(range(2, 12))
+    planted = PlantedArtifacts(control_column_offset=3.0)
+    assert not simulate_profiles(experiment, planted).truth["artifact"].any()

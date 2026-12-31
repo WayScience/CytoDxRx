@@ -92,6 +92,9 @@ The command line (`cytodxrx inspect`, `discover`, `apply`) calls these functions
 
 .. automodule:: cytodxrx.report
    :members:
+
+.. automodule:: cytodxrx.replicate_check
+   :members:
 ```
 
 ## Statistics and utilities
@@ -139,6 +142,20 @@ The command line (`cytodxrx inspect`, `discover`, `apply`) calls these functions
 
 ```{eval-rst}
 .. automodule:: cytodxrx.simulation
+   :members:
+```
+
+## Calibration
+
+```{eval-rst}
+.. automodule:: cytodxrx.calibration
+   :members:
+```
+
+## Design study
+
+```{eval-rst}
+.. automodule:: cytodxrx.design_study
    :members:
 ```
 

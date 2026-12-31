@@ -79,6 +79,10 @@ def test_discover_writes_the_plan_tables_and_report(discovered: Path) -> None:
     report = (out / "report.html").read_text()
     assert "<h1>CytoDxRx report</h1>" in report
     assert report.count("data:image/png;base64") >= 3
+    # the checks after correcting: every test again, and pairs of wells
+    assert "<h2>Checks after correcting</h2>" in report
+    assert "Tests on the corrected values" in report
+    assert "other compounds at the same position" in report
     # the report, the plan and the tables are of one run
     assert plan.run_id
     assert f"Run <code>{plan.run_id}</code>" in report
@@ -282,11 +286,11 @@ def test_the_provenance_records_the_plan_that_was_applied(
     assert approved
     read_table = cytodxrx.plan.apply.read_correction_table
 
-    def read_while_edited(*args: object) -> pd.DataFrame:
+    def read_while_edited(*args: object, **kwargs: object) -> pd.DataFrame:
         plan_path.write_text(
             plan_path.read_text().replace("status: approved", "status: rejected")
         )
-        return read_table(*args)
+        return read_table(*args, **kwargs)
 
     monkeypatch.setattr(cytodxrx.plan.apply, "read_correction_table", read_while_edited)
     provenance = apply(plan_path, discovered / "profiles.parquet", tmp_path)

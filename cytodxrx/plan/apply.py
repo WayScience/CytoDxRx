@@ -31,6 +31,7 @@ from cytodxrx.atomic_files import (
 from cytodxrx.correction_table import (
     KEY_COLUMNS,
     add_correction_table,
+    feature_columns,
     read_correction_table,
 )
 from cytodxrx.design import WELL
@@ -49,8 +50,12 @@ def _combined_table(plan: CorrectionPlan, plan_dir: Path) -> pd.DataFrame | None
     combined: pd.DataFrame | None = None
     for entry in plan.approved():
         table = read_correction_table(
-            plan_dir / entry.correction_table["path"], entry.correction_table["sha256"]
-        ).set_index(list(KEY_COLUMNS))
+            plan_dir / entry.correction_table["path"],
+            entry.correction_table["sha256"],
+            run_id=plan.run_id,
+            technical_artifact=entry.technical_artifact,
+        )
+        table = table.set_index(list(KEY_COLUMNS))[feature_columns(table)]
         table = table.astype(np.float64)
         combined = table if combined is None else combined.add(table, fill_value=0.0)
     if combined is None:
@@ -185,7 +190,7 @@ def _corrected_schema(schema: pa.Schema, combined: pd.DataFrame | None) -> pa.Sc
     """Return the input schema with corrected integer feature columns as float64."""
     if combined is None:
         return schema
-    corrected = set(combined.columns) - set(KEY_COLUMNS)
+    corrected = set(feature_columns(combined))
     for index, field in enumerate(schema):
         if field.name in corrected and pa.types.is_integer(field.type):
             schema = schema.set(index, field.with_type(pa.float64()))

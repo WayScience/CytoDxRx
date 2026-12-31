@@ -1,6 +1,6 @@
 # The correction plan file
 
-`cytodxrx discover` writes a correction plan file, `correction_plan.yaml`, into a new folder of its run, `<output-dir>/<run_id>/`, next to the correction tables (`corrections/`), the inspection (`inspection.json`) and the report (`report.html`).
+`cytodxrx discover` writes a correction plan file, `correction_plan.yaml`, into a new folder of its run, `<output-dir>/<run_id>/`, next to the correction tables (`corrections/`, see [](correction-tables.md)), the inspection (`inspection.json`) and the report (`report.html`, see [](report.md)).
 A person reads the report, changes the `status` of entries, and `cytodxrx apply` uses only the approved entries.
 
 ```yaml
