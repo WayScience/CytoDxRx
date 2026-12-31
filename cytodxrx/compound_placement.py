@@ -236,14 +236,14 @@ def labels_from_platemaps(
         The label of every compound that has one.
         A compound with two different labels is left out.
     """
-    pairs = pd.concat(
-        [
-            platemap[[compound_column, label_column]]
-            for platemap in platemaps.values()
-            if label_column in platemap.columns
-        ],
-        ignore_index=True,
-    ).dropna()
+    frames = [
+        platemap[[compound_column, label_column]]
+        for platemap in platemaps.values()
+        if label_column in platemap.columns
+    ]
+    if not frames:
+        return {}
+    pairs = pd.concat(frames, ignore_index=True).dropna()
     pairs = pairs.drop_duplicates()
     consistent = pairs.groupby(compound_column)[label_column].nunique() == 1
     pairs = pairs[pairs[compound_column].map(consistent)]

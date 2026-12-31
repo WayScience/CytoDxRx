@@ -89,6 +89,7 @@ def well_pairs(
     wells = np.where(context.is_compound)[0]
     compound = context.compound[wells]
     position = context.row[wells] * context.n_columns + context.column[wells]
+    assert context.kind is not None
     kind = context.kind[wells]
     same_compound = _pairs_within(_group(compound, kind))
     same_position = _pairs_within(_group(position, kind))
@@ -151,10 +152,17 @@ def pair_similarity(
         work[in_use] / spread, context.plate[in_use]
     )
     rows = _unit_rows(standardized)
-    return {
-        name: np.einsum("ij,ij->i", rows[first], rows[second])
-        for name, (first, second) in pairs.items()
-    }
+    chunk_size = 10_000
+    correlations: dict[str, np.ndarray] = {}
+    for name, (first, second) in pairs.items():
+        result = np.empty(len(first), dtype=float)
+        for start in range(0, len(first), chunk_size):
+            stop = start + chunk_size
+            result[start:stop] = np.einsum(
+                "ij,ij->i", rows[first[start:stop]], rows[second[start:stop]]
+            )
+        correlations[name] = result
+    return correlations
 
 
 def replicate_check(

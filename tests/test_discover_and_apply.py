@@ -23,6 +23,7 @@ from cytodxrx.experiment_file import read_experiment_file
 from cytodxrx.plan.apply import apply_correction_plan, apply_correction_plan_to_parquet
 from cytodxrx.plan.correction_plan import (
     CorrectionPlanError,
+    check_correction_plan,
     correction_plan_from_dict,
     correction_plan_to_dict,
     read_correction_plan,
@@ -48,9 +49,12 @@ def _run(discovered: Path) -> Path:
 
 def _approve_proposed(plan_path: Path) -> None:
     """Approve every proposed entry, as a person who agrees with discover would."""
-    plan_path.write_text(
-        plan_path.read_text().replace("status: proposed", "status: approved")
+    text = plan_path.read_text(encoding="utf-8")
+    text = text.replace("status: proposed", "status: approved")
+    text = text.replace(
+        "acknowledged_assumptions: false", "acknowledged_assumptions: true"
     )
+    plan_path.write_text(text, encoding="utf-8")
 
 
 def test_discover_writes_the_plan_tables_and_report(discovered: Path) -> None:
@@ -159,10 +163,14 @@ def test_a_run_that_fits_no_table_writes_its_plan(tmp_path: Path) -> None:
 
 def test_a_version_1_plan_is_still_read(discovered: Path) -> None:
     raw = yaml.safe_load((_run(discovered) / "correction_plan.yaml").read_text())
-    assert raw["cytodxrx_plan"] == 2
+    assert raw["cytodxrx_plan"] == 3
     del raw["run_id"]
     with pytest.raises(CorrectionPlanError, match="missing"):
         correction_plan_from_dict(raw)
+    raw.pop("input_fingerprint")
+    raw.pop("plan_integrity_sha256")
+    for entry in raw["entries"]:
+        entry.pop("acknowledged_assumptions")
     raw["cytodxrx_plan"] = 1
     plan = correction_plan_from_dict(raw)
     assert plan.run_id is None
@@ -207,21 +215,26 @@ def test_a_repeated_key_in_the_plan_is_an_error(
 
 
 def test_an_inconsistent_approval_is_an_error(discovered: Path) -> None:
-    # tilt was fitted after cell_count was applied, so approving tilt without
-    # cell_count would apply a table fitted for a different set of corrections
+    # tilt was fitted after control_column_offset was applied, so approving tilt
+    # without it would apply a table fitted for a different set of corrections
     raw = yaml.safe_load((_run(discovered) / "correction_plan.yaml").read_text())
     for entry in raw["entries"]:
         entry["status"] = (
             "approved" if entry["technical_artifact"] == "tilt" else "rejected"
         )
+        entry["acknowledged_assumptions"] = True
     with pytest.raises(CorrectionPlanError, match="run discover again"):
         correction_plan_from_dict(raw)
 
 
 def test_a_not_identifiable_entry_cannot_be_approved(discovered: Path) -> None:
     raw = yaml.safe_load((_run(discovered) / "correction_plan.yaml").read_text())
-    raw["entries"][0]["identifiability"] = "not_identifiable"
-    raw["entries"][0]["status"] = "approved"
+    not_identifiable = next(
+        entry
+        for entry in raw["entries"]
+        if entry["identifiability"] == "not_identifiable"
+    )
+    not_identifiable["status"] = "approved"
     with pytest.raises(CorrectionPlanError, match="not identifiable"):
         correction_plan_from_dict(raw)
 
@@ -413,9 +426,7 @@ def test_the_command_line_runs_discover_and_apply(
     assert "cell_count" not in printed
     (plan_path,) = (tmp_path / "out").glob("*/correction_plan.yaml")
     assert str(plan_path) in printed
-    plan_path.write_text(
-        plan_path.read_text().replace("status: proposed", "status: approved")
-    )
+    _approve_proposed(plan_path)
     output = tmp_path / "corrected.csv"
     assert (
         main(
@@ -563,3 +574,78 @@ def test_a_cell_count_mode_must_be_chosen_to_adjust_it(tmp_path: Path) -> None:
     assert entry.assumptions[0].startswith("the cell count that a well's plate")
     assert any("overlaps with the tilt" in note for note in entry.notes)
     assert result.plan.decision_rules["cell_count_adjustment"] == "technical"
+
+
+def test_apply_rejects_table_path_outside_plan_directory(
+    discovered: Path, tmp_path: Path
+) -> None:
+    # On a version 2 plan (no integrity hash), apply itself blocks ../ traversal.
+    raw = yaml.safe_load((_run(discovered) / "correction_plan.yaml").read_text())
+    raw["cytodxrx_plan"] = 2
+    raw.pop("input_fingerprint")
+    raw.pop("plan_integrity_sha256")
+    for entry in raw["entries"]:
+        entry.pop("acknowledged_assumptions")
+        if entry["status"] == "proposed":
+            entry["status"] = "approved"
+            if entry["technical_artifact"] == "control_column_offset":
+                entry["correction_table"]["path"] = "../escape.parquet"
+    plan_path = tmp_path / "v2_plan.yaml"
+    plan_path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    profiles = pd.read_parquet(discovered / "profiles.parquet")
+    with pytest.raises(ExperimentError, match="points outside"):
+        apply_correction_plan(plan_path, profiles)
+
+
+def test_v3_plan_requires_assumption_acknowledgement_and_integrity(
+    discovered: Path,
+) -> None:
+    raw = yaml.safe_load((_run(discovered) / "correction_plan.yaml").read_text())
+    assert raw["cytodxrx_plan"] == 3
+    assert set(raw["input_fingerprint"]) == {
+        "experiment_file",
+        "barcode_file",
+        "platemaps",
+        "profiles",
+    }
+    # Approving an under_assumption entry without acknowledging assumptions fails.
+    for entry in raw["entries"]:
+        if entry["status"] == "proposed":
+            entry["status"] = "approved"
+    with pytest.raises(CorrectionPlanError, match="acknowledged_assumptions"):
+        correction_plan_from_dict(raw)
+
+    # Acknowledging assumptions allows approval.
+    for entry in raw["entries"]:
+        if entry["status"] == "approved":
+            entry["acknowledged_assumptions"] = True
+    plan = correction_plan_from_dict(raw)
+    assert correction_plan_to_dict(plan)["cytodxrx_plan"] == 3
+
+    # Modifying any non-review field fails the integrity hash.
+    raw["entries"][0]["identifiability"] = "by_design"
+    raw["entries"][0]["notes"].append("tampered")
+    with pytest.raises(CorrectionPlanError, match="integrity check failed"):
+        correction_plan_from_dict(raw)
+
+    # A programmatically constructed plan with v3 fields must have a run_id.
+    plan.run_id = None
+    with pytest.raises(CorrectionPlanError, match="requires run_id"):
+        check_correction_plan(plan)
+
+
+def test_plan_rejects_bool_version_and_scalar_lists(
+    discovered: Path, tmp_path: Path
+) -> None:
+    original = (_run(discovered) / "correction_plan.yaml").read_text(encoding="utf-8")
+    plan_path = tmp_path / "bad_plan.yaml"
+    plan_path.write_text(
+        original.replace("cytodxrx_plan: 3", "cytodxrx_plan: true"), encoding="utf-8"
+    )
+    with pytest.raises(CorrectionPlanError, match="version"):
+        read_correction_plan(plan_path)
+    plan_path.write_text(
+        original.replace("notes: []", "notes: a-plain-string"), encoding="utf-8"
+    )
+    with pytest.raises(CorrectionPlanError, match="must be a list"):
+        read_correction_plan(plan_path)

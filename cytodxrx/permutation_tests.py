@@ -53,8 +53,8 @@ def _between_group_share(
     of a block is the sum of its squared values, and the between-group sum of
     squares is the sum over groups of ``(group sum) ** 2 / (group size)``.
     """
-    between = 0.0
-    total = 0.0
+    between = np.zeros(centered[0].shape[1], dtype=float)
+    total = np.zeros(centered[0].shape[1], dtype=float)
     for block_values, block_groups in zip(centered, labels, strict=True):
         membership = np.zeros((len(block_groups), n_groups))
         membership[np.arange(len(block_groups)), block_groups] = 1.0
@@ -108,7 +108,7 @@ def between_group_share_test(  # noqa: PLR0913 - two keyword-only test settings
         The permutation test.
     """
     group_codes = np.unique(group, return_inverse=True)[1]
-    n_groups = int(group_codes.max()) + 1 if len(group_codes) else 0
+    n_groups = int(np.max(group_codes)) + 1 if len(group_codes) else 0
     blocks = [np.where(block == b)[0] for b in dict.fromkeys(block)]
     blocks = [index for index in blocks if len(set(group_codes[index])) > 1]
     if not blocks:

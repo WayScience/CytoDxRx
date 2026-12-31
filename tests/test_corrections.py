@@ -3,9 +3,10 @@
 import dataclasses
 
 import numpy as np
+import pandas as pd
 import pytest
 
-from cytodxrx.correction import CorrectionContext
+from cytodxrx.correction import CorrectionContext, build_correction_context
 from cytodxrx.correction_pipeline import found
 from cytodxrx.corrections.cell_count import CellCountAdjustment
 from cytodxrx.corrections.control_columns import (
@@ -14,7 +15,10 @@ from cytodxrx.corrections.control_columns import (
 )
 from cytodxrx.corrections.quantile_matching import match_to_reference
 from cytodxrx.corrections.tilt import TiltCorrection
+from cytodxrx.exceptions import ExperimentError
+from cytodxrx.experiment import Experiment
 from cytodxrx.permutation_tests import permutation_evidence
+from cytodxrx.position_map import compound_profiles
 
 
 def _context(  # noqa: PLR0917 - one argument per column of the design
@@ -209,7 +213,7 @@ def test_a_column_offset_is_found_within_each_kind_of_cells() -> None:
     values = np.array(
         [
             [base[k][i % 2] + (4.0 if c == 11 else 0.0)]
-            for i, (k, c) in enumerate(zip(kind, column))
+            for i, (k, c) in enumerate(zip(kind, column, strict=True))
         ]
     )
     shift = ControlColumnAlignment().fit(values, context).shift[:, 0]
@@ -479,3 +483,74 @@ def test_the_technical_count_map_leaves_kinds_of_cells_alone() -> None:
     fitted = CellCountAdjustment(mode="technical").fit(values, context)
     assert fitted.parameters["slopes"]["slope"].tolist() == pytest.approx([1.0])
     assert np.abs(fitted.shift[context.is_compound]).max() < 0.1
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"map_method": "bogus"},
+        {"amplitude_method": "bogus"},
+        {"replicate_grouping": "bogus"},
+        {"control_effect": "row"},
+    ],
+)
+def test_tilt_rejects_invalid_options(kwargs: dict[str, str]) -> None:
+    with pytest.raises(ValueError, match="must be one of"):
+        TiltCorrection(**kwargs)
+
+
+def test_compound_pattern_keeps_unmatched_identifiers() -> None:
+    # Two distinct unmatched compounds sit at the same well position on two
+    # plates of one kind: they must keep their own identifiers and never be
+    # merged into one fallback group.
+    context = _two_kinds_by_row()
+    compounds = context.compound.copy()
+    first_two = np.where((context.row == 0) & (context.column == 3))[0][:2]
+    compounds[first_two[0]] = "UNMATCHED_A"
+    compounds[first_two[1]] = "UNMATCHED_B"
+    context = dataclasses.replace(context, compound=compounds)
+    values = np.arange(context.n_wells * 2, dtype=float).reshape(context.n_wells, 2)
+    grouped = compound_profiles(
+        values,
+        context,
+        first_two,
+        replicate_grouping="compound_position",
+        compound_pattern=r"^NO_MATCH_(\d+)$",
+    )
+    assert grouped.compounds is not None
+    assert grouped.compounds.tolist() == ["UNMATCHED_A", "UNMATCHED_B"]
+    assert len(grouped.values) == 2
+
+    fitted = TiltCorrection(compound_pattern=r"^NO_MATCH_(\d+)$").fit(
+        np.zeros((context.n_wells, 2)), context
+    )
+    assert np.isfinite(fitted.shift).all()
+
+
+def test_build_correction_context_validates_cell_counts(
+    sknas_experiment: Experiment,
+) -> None:
+    design = sknas_experiment.design.iloc[:3]
+    base = pd.DataFrame(
+        {
+            "Metadata_Plate": design["Metadata_Plate"].to_numpy(),
+            "Metadata_Well": design["Metadata_Well"].to_numpy(),
+            "Cells_Feature_0": [1.0, 2.0, 3.0],
+        }
+    )
+    valid = base.assign(Metadata_Cells=["100", None, 250])
+    ctx = build_correction_context(
+        valid, sknas_experiment, ["Cells_Feature_0"], cell_count_column="Metadata_Cells"
+    )
+    assert ctx.cell_count[0] == pytest.approx(100.0)
+    assert np.isnan(ctx.cell_count[1])
+    assert ctx.cell_count[2] == pytest.approx(250.0)
+
+    invalid = base.assign(Metadata_Cells=["100", "invalid", 250])
+    with pytest.raises(ExperimentError, match="non-numeric"):
+        build_correction_context(
+            invalid,
+            sknas_experiment,
+            ["Cells_Feature_0"],
+            cell_count_column="Metadata_Cells",
+        )

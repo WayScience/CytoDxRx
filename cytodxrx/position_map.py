@@ -12,8 +12,9 @@ correction (its ``technical`` mode fits a map of cell counts):
 - `shrink_amplitude` pulls one plate layout's amplitude toward the others.
 """
 
-from collections.abc import Hashable
+from collections.abc import Hashable, Mapping
 from dataclasses import dataclass
+from typing import TypeVar
 
 import numpy as np
 import pandas as pd
@@ -214,8 +215,11 @@ def least_squares_slope(profiles: np.ndarray, map_values: np.ndarray) -> float:
     return float((profiles * map_values).sum() / (map_values * map_values).sum())
 
 
+_Key = TypeVar("_Key", bound=Hashable)
+
+
 def shrink_amplitude(
-    amplitudes: dict[Hashable, tuple[float, float]], target: Hashable
+    amplitudes: Mapping[_Key, tuple[float, float]], target: _Key
 ) -> float:
     """Shrink one layout's amplitude toward the other layouts (empirical Bayes).
 
@@ -320,13 +324,14 @@ def compound_profiles(
         The profiles, their zero-based rows and columns, their layouts, their
         compounds and their kinds of cells.
     """
+    assert context.kind is not None
     if replicate_grouping == "compound_position":
         plate_centered = center_within_groups(
             values[wells], context.within_kind(context.plate)[wells]
         )
         compound = pd.Series(context.compound[wells], dtype=object)
         if compound_pattern is not None:
-            compound = compound.str.extract(compound_pattern)[0]
+            compound = compound.str.extract(compound_pattern)[0].fillna(compound)
         keys = pd.DataFrame(
             {
                 "compound": compound.to_numpy(),

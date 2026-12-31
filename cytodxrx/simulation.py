@@ -137,9 +137,11 @@ def simulated_platemaps(  # noqa: PLR0913 - the plate and the placement of its w
         ]
         if fixed:
             shuffled = iter(rng.permutation(compounds))
-            placed = [None if well in fixed else next(shuffled) for well in interior]
+            placed: list[str | None] = [
+                None if well in fixed else next(shuffled) for well in interior
+            ]
         else:
-            placed = rng.permutation(compounds + [None] * interior_controls)
+            placed = rng.permutation(compounds + [None] * interior_controls).tolist()
         wells = interior + [
             plate_format.name(row, column - 1)
             for row in range(plate_format.n_rows)

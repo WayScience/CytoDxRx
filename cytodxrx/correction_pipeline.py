@@ -210,6 +210,8 @@ class _PlateScaledUnits:
 
     def to_scaled(self, current: np.ndarray) -> np.ndarray:
         """Scale the current values of the usable features; empty wells are 0."""
+        assert self.columns is not None
+        assert self.scale is not None
         work = np.zeros((self.context.n_wells, len(self.columns)))
         work[self.in_use] = self.scale.to_scaled(
             current[np.ix_(self.in_use, self.columns)], self.context.plate[self.in_use]
@@ -218,6 +220,7 @@ class _PlateScaledUnits:
 
     def shift_to_original(self, shift: np.ndarray) -> np.ndarray:
         """Turn a scaled shift into original units; empty wells get 0."""
+        assert self.scale is not None
         original = np.zeros_like(shift)
         original[self.in_use] = self.scale.shift_to_original(
             shift[self.in_use], self.context.plate[self.in_use]
@@ -301,6 +304,7 @@ def run_corrections(  # noqa: PLR0913 - five keyword-only options
             # the scale is fitted once, on the values left by the corrections so
             # far, and shared by every plate-scaled correction
             scaled_units.fit(current)
+            assert scaled_units.columns is not None
             return scaled_units.columns, scaled_units.to_scaled(current)
         return finite_columns, current[:, finite_columns]
 
