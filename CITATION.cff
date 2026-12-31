@@ -282,3 +282,126 @@ references:
     end: 1777
     year: 2024
     doi: "10.1038/s41592-024-02399-z"
+  - type: article
+    scope: "permutation tests: exact Monte Carlo p-values (b + 1) / (B + 1) that are never zero"
+    title: "Permutation P-values should never be zero: calculating exact P-values when permutations are randomly drawn"
+    authors:
+      - family-names: "Phipson"
+        given-names: "Belinda"
+      - family-names: "Smyth"
+        given-names: "Gordon K."
+    journal: "Statistical Applications in Genetics and Molecular Biology"
+    volume: 9
+    issue: 1
+    year: 2010
+    doi: "10.2202/1544-6115.1585"
+  - type: article
+    scope: "permutation tests: number of Monte Carlo shuffles needed to avoid power loss at alpha = 0.01"
+    title: "Barnard's Monte Carlo tests: how many simulations?"
+    authors:
+      - family-names: "Marriott"
+        given-names: "F. H. C."
+    journal: "Journal of the Royal Statistical Society: Series C (Applied Statistics)"
+    volume: 28
+    issue: 1
+    start: 75
+    end: 77
+    year: 1979
+    doi: "10.2307/2346816"
+  - type: article
+    scope: "permutation tests: finite-sample Monte Carlo power loss of permutation tests"
+    title: "Finite sample properties and asymptotic efficiency of Monte Carlo tests"
+    authors:
+      - family-names: "Jöckel"
+        given-names: "Karl-Heinz"
+    journal: "The Annals of Statistics"
+    volume: 14
+    issue: 1
+    start: 336
+    end: 347
+    year: 1986
+    doi: "10.1214/aos/1176349860"
+  - type: article
+    scope: "control-column alignment: rank-averaged quantile normalization without bimodal variance inflation"
+    title: "A comparison of normalization methods for high density oligonucleotide array data based on variance and bias"
+    authors:
+      - family-names: "Bolstad"
+        given-names: "Benjamin M."
+      - family-names: "Irizarry"
+        given-names: "Rafael A."
+      - family-names: "Åstrand"
+        given-names: "Magnus"
+      - family-names: "Speed"
+        given-names: "Terence P."
+    journal: "Bioinformatics"
+    volume: 19
+    issue: 2
+    start: 185
+    end: 193
+    year: 2003
+    doi: "10.1093/bioinformatics/19.2.185"
+  - type: book
+    scope: "tilt map: two-way median polish with separately centered row and column effects"
+    title: "Exploratory Data Analysis"
+    authors:
+      - family-names: "Tukey"
+        given-names: "John W."
+    publisher:
+      name: "Addison-Wesley"
+    year: 1977
+  - type: article
+    scope: "plate scaling: median absolute deviation consistency factor 1.4826"
+    title: "Alternatives to the median absolute deviation"
+    authors:
+      - family-names: "Rousseeuw"
+        given-names: "Peter J."
+      - family-names: "Croux"
+        given-names: "Christophe"
+    journal: "Journal of the American Statistical Association"
+    volume: 88
+    issue: 424
+    start: 1273
+    end: 1283
+    year: 1993
+    doi: "10.1080/01621459.1993.10476408"
+  - type: article
+    scope: "empirical Bayes shrinkage: random-effects between-unit variance estimator tau^2"
+    title: "Meta-analysis in clinical trials"
+    authors:
+      - family-names: "DerSimonian"
+        given-names: "Rebecca"
+      - family-names: "Laird"
+        given-names: "Nan"
+    journal: "Controlled Clinical Trials"
+    volume: 7
+    issue: 3
+    start: 177
+    end: 188
+    year: 1986
+    doi: "10.1016/0197-2456(86)90046-2"
+  - type: article
+    scope: "empirical Bayes shrinkage: hierarchical posterior mean shrinkage toward a pooled mean"
+    title: "Parametric empirical Bayes inference: theory and applications"
+    authors:
+      - family-names: "Morris"
+        given-names: "Carl N."
+    journal: "Journal of the American Statistical Association"
+    volume: 78
+    issue: 381
+    start: 47
+    end: 55
+    year: 1983
+    doi: "10.1080/01621459.1983.10477920"
+  - type: article
+    scope: "empirical Bayes shrinkage: bias and efficiency of heterogeneity variance estimators"
+    title: "Bias and efficiency of meta-analytic variance estimators in the random-effects model"
+    authors:
+      - family-names: "Viechtbauer"
+        given-names: "Wolfgang"
+    journal: "Journal of Educational and Behavioral Statistics"
+    volume: 30
+    issue: 3
+    start: 261
+    end: 293
+    year: 2005
+    doi: "10.3102/10769986030003261"

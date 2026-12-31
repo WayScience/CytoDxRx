@@ -236,6 +236,27 @@ class TiltCorrection(Correction):
             )
         return held_out_map_test(profiles, context.n_rows, context.n_columns)
 
+    def _amplitude_map(
+        self,
+        profiles: CompoundProfiles,
+        layout: Hashable,
+        tilt_map: RowColumnMap,
+        context: CorrectionContext,
+    ) -> tuple[RowColumnMap, bool]:
+        """Return the leave-one-layout-out map for ``layout``, or ``tilt_map``."""
+        other_mask = profiles.layouts != layout
+        if not other_mask.any():
+            return tilt_map, True
+        other_profiles = CompoundProfiles(
+            profiles.values[other_mask],
+            profiles.rows[other_mask],
+            profiles.columns[other_mask],
+            profiles.layouts[other_mask],
+            None if profiles.compounds is None else profiles.compounds[other_mask],
+            None if profiles.kinds is None else profiles.kinds[other_mask],
+        )
+        return self.fit_map(other_profiles, context), False
+
     def fit(self, values: np.ndarray, context: CorrectionContext) -> FittedCorrection:
         """Fit the map and the amplitude of every layout.
 
@@ -267,8 +288,9 @@ class TiltCorrection(Correction):
         )
         tilt_map = self.fit_map(profiles, context)
 
-        # one amplitude per layout, with a bootstrap standard error; the layouts
-        # are visited in a fixed order because they share one random generator
+        # one amplitude per layout, with a bootstrap standard error; when at
+        # least two layouts are present, each layout's amplitude is fitted
+        # against the leave-one-layout-out map to avoid in-sample optimism bias
         rng = np.random.default_rng(RANDOM_SEED)
         raw_amplitudes: dict[Hashable, tuple[float, float, int]] = {}
         layout_order = (
@@ -276,6 +298,7 @@ class TiltCorrection(Correction):
             if self.replicate_grouping == "layout_well"
             else list(dict.fromkeys(context.plate_layout))
         )
+        single_layout_in_sample = False
         for layout in layout_order:
             layout_wells = wells[context.plate_layout[wells] == layout]
             if len(layout_wells) == 0:
@@ -296,7 +319,11 @@ class TiltCorrection(Correction):
                     self.replicate_grouping,
                     self.compound_pattern,
                 )
-            map_values = tilt_map.at(layout_profiles.rows, layout_profiles.columns)
+            amp_map, in_sample = self._amplitude_map(
+                profiles, layout, tilt_map, context
+            )
+            single_layout_in_sample |= in_sample
+            map_values = amp_map.at(layout_profiles.rows, layout_profiles.columns)
             if not (map_values * map_values).sum() > 0:
                 continue  # the map is 0 at every position of this layout
             n_profiles = len(layout_profiles.values)
@@ -312,7 +339,9 @@ class TiltCorrection(Correction):
             ]
             raw_amplitudes[layout] = (
                 self.amplitude(layout_profiles.values, map_values),
-                float(np.std(bootstrap_amplitudes)) if bootstrap_amplitudes else 0.0,
+                float(np.std(bootstrap_amplitudes, ddof=1))
+                if len(bootstrap_amplitudes) > 1
+                else 0.0,
                 n_profiles,
             )
 
@@ -338,11 +367,10 @@ class TiltCorrection(Correction):
             map_at_wells = tilt_map.at(rows, columns)
             if self.control_effect == "row_only":
                 # wells outside the compound columns (the control columns) get the
-                # row part only: no compound sits there, so their column level
-                # was not estimated
+                # centered row part only: row_level is separately centered around 0
+                # so no column offset leaks into control columns
                 outside = ~np.isin(columns, compound_columns)
-                row_part = tilt_map.row_level[rows] - tilt_map.center
-                map_at_wells[outside] = row_part[outside]
+                map_at_wells[outside] = tilt_map.row_level[rows][outside]
             effect[in_layout] = amplitude * map_at_wells
 
         amplitudes = pd.DataFrame(
@@ -375,12 +403,18 @@ class TiltCorrection(Correction):
                 ),
             }
         )
+        notes = [
+            f"tilt fitted on {len(wells)} compound wells "
+            f"in {len(raw_amplitudes)} plate layouts"
+        ]
+        if single_layout_in_sample:
+            notes.append(
+                "single plate layout: amplitude was fitted in-sample without a "
+                "held-out layout"
+            )
         return FittedCorrection(
             -effect,
             np.ones(values.shape[1], dtype=bool),
             parameters={"amplitudes": amplitudes, "map": map_table},
-            notes=[
-                f"tilt fitted on {len(wells)} compound wells "
-                f"in {len(raw_amplitudes)} plate layouts"
-            ],
+            notes=notes,
         )

@@ -45,6 +45,7 @@ from cytodxrx.correction import (
 from cytodxrx.correction_registry import register_correction
 from cytodxrx.decision_rules import (
     CELL_COUNT_WINSOR_QUANTILES,
+    MAD_TO_STANDARD_DEVIATION,
     MIN_CONTROL_WELLS_PER_PLATE,
     N_PERMUTATIONS,
     RANDOM_SEED,
@@ -118,29 +119,50 @@ def _control_covariate(
     return counted_controls, centered_log_count
 
 
+def _winsorize_control_log_counts(centered_log_count: np.ndarray) -> np.ndarray:
+    """Cap extreme control log-count deviations at 3 robust SDs around 0.
+
+    Prevents a single near-empty control well from exercising extreme leverage
+    on the OLS slope while leaving typical control wells untouched.
+    """
+    mad = float(np.median(np.abs(centered_log_count)))
+    if mad <= 0:
+        return centered_log_count
+    limit = 3.0 * MAD_TO_STANDARD_DEVIATION * mad
+    return np.clip(centered_log_count, -limit, limit)
+
+
 def _observed_covariate(
     context: CorrectionContext,
     log_count: np.ndarray,
     counted_controls: np.ndarray,
     centered_log_count: np.ndarray,
 ) -> np.ndarray:
-    """Return each well's own log count, centered and clipped as pccma did.
+    """Return each well's own log count, centered and clipped.
 
     Compound wells are centered on the compound wells of their plate and kind
-    of cells, and clipped to that group's 5th to 95th percentiles. Control wells
-    are centered within plate, column, control and kind of cells, and clipped to
-    their plate's 5th to 95th percentiles. Wells without a count get 0.
+    of cells, clipped to that group's 5th to 95th percentiles, and bounded by
+    the control wells' observed centered log-count range so slopes fitted on
+    controls are not linearly extrapolated far outside control support.
+    Control wells are centered within plate, column, control and kind of cells,
+    and clipped to the 5th to 95th percentiles of their plate and kind.
+    Wells without a count get 0.
     """
     covariate = np.zeros(context.n_wells)
     counted_compounds = np.where(context.is_compound & np.isfinite(log_count))[0]
+    control_bound = float(np.max(np.abs(centered_log_count)))
     if len(counted_compounds):
         plates = context.within_kind(context.plate)[counted_compounds]
         plate_centered = center_within_groups(log_count[counted_compounds], plates)
-        covariate[counted_compounds] = clip_to_group_quantiles(
+        clipped = clip_to_group_quantiles(
             plate_centered, plates, CELL_COUNT_WINSOR_QUANTILES
         )
+        if control_bound > 0:
+            clipped = np.clip(clipped, -control_bound, control_bound)
+        covariate[counted_compounds] = clipped
+    control_plates = context.within_kind(context.plate)[counted_controls]
     covariate[counted_controls] = clip_to_group_quantiles(
-        centered_log_count, context.plate[counted_controls], CELL_COUNT_WINSOR_QUANTILES
+        centered_log_count, control_plates, CELL_COUNT_WINSOR_QUANTILES
     )
     return covariate
 
@@ -238,6 +260,13 @@ class CellCountAdjustment(Correction):
         ):
             return Evidence.untested("no cell counts of control wells to compare with")
         plate_column_kind = _control_groups(context, counted_controls)
+        plate_column_groups = list(
+            pd.Series(plate_column_kind).groupby(plate_column_kind).indices.values()
+        )
+        if len(counted_controls) - len(plate_column_groups) < 2:  # noqa: PLR2004
+            return Evidence.untested(
+                "not enough within-group control degrees of freedom to test cell count"
+            )
         centered_features = center_within_groups(
             values[counted_controls], plate_column_kind
         )
@@ -254,9 +283,6 @@ class CellCountAdjustment(Correction):
             covariance = log_counts @ centered_features
             return float(np.mean(covariance**2 / (count_energy * feature_energy)))
 
-        plate_column_groups = list(
-            pd.Series(plate_column_kind).groupby(plate_column_kind).indices.values()
-        )
         rng = np.random.default_rng(RANDOM_SEED)
         null = np.empty(N_PERMUTATIONS)
         for draw in range(N_PERMUTATIONS):
@@ -317,9 +343,10 @@ class CellCountAdjustment(Correction):
                 "and kind of cells"
             )
             raise ValueError(msg)
-        # least-squares slope through the origin, one per feature
-        slope = (centered_log_count[:, None] * centered_features).sum(axis=0) / (
-            centered_log_count**2
+        # robustified least-squares slope through the origin, one per feature
+        fit_log_count = _winsorize_control_log_counts(centered_log_count)
+        slope = (fit_log_count[:, None] * centered_features).sum(axis=0) / (
+            fit_log_count**2
         ).sum()
 
         if self.mode == TECHNICAL:

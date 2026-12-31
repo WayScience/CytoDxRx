@@ -51,11 +51,13 @@ from cytodxrx.correction import (
     FittedCorrection,
 )
 from cytodxrx.correction_registry import register_correction
-from cytodxrx.corrections.quantile_matching import match_to_reference
+from cytodxrx.corrections.quantile_matching import (
+    match_to_reference,
+    rank_averaged_reference,
+)
 from cytodxrx.decision_rules import (
     MAD_TO_STANDARD_DEVIATION,
     MIN_WELLS_PER_GROUP,
-    SCALE_EPSILON,
 )
 from cytodxrx.permutation_tests import between_group_share_test
 from cytodxrx.position_map import shrink_amplitude
@@ -98,16 +100,15 @@ class ControlColumnAlignment(Correction):
         if len(context.control_only_columns) < MIN_WELLS_PER_GROUP:
             return Evidence.untested("fewer than two columns hold only controls")
         wells = _control_wells_in_control_columns(context)
-        scale = values[wells].std(axis=0)
-        usable = scale > 0
-        standardized = values[np.ix_(wells, usable)] / scale[usable]
+        blocks = context.within_kind(context.plate, context.compound)[wells]
+        standardized = _standardize_within_blocks(values[wells], blocks)
         # blocks of one plate, control and kind of cells: shuffling columns within
         # them keeps a difference between controls or kinds from looking like a
         # column difference
         return between_group_share_test(
             standardized,
             context.column[wells],
-            context.within_kind(context.plate, context.compound)[wells],
+            blocks,
             "share of the within-plate variance of the control wells of one control "
             "and kind of cells that lies between control columns",
         )
@@ -163,10 +164,12 @@ class ControlColumnAlignment(Correction):
                     )
                     continue
                 matched_any = True
-                pooled = np.sort(np.vstack([values[g] for g in groups]), axis=0)
+                # Rank-averaged quantile reference (Bolstad et al. 2003): removes
+                # column offsets without baking bimodal spread into each column.
+                reference = rank_averaged_reference([values[g] for g in groups])
                 for group in groups:
                     shift[group] = (
-                        match_to_reference(values[group], pooled) - values[group]
+                        match_to_reference(values[group], reference) - values[group]
                     )
             if not matched_any:
                 msg = (
@@ -433,10 +436,28 @@ class ControlInteriorMatching(Correction):
         )
 
 
-def _robust_spread(values: np.ndarray) -> np.ndarray:
-    """Return 1.4826 times the MAD of each column, at least `SCALE_EPSILON`."""
-    mad = np.median(np.abs(values - np.median(values, axis=0)), axis=0)
-    return np.maximum(MAD_TO_STANDARD_DEVIATION * mad, SCALE_EPSILON)
+def _raw_robust_spread(
+    values: np.ndarray, strata: np.ndarray | None = None
+) -> np.ndarray:
+    """Return 1.4826 times the within-stratum MAD of each column (may be 0)."""
+    if strata is None:
+        residuals = values - np.median(values, axis=0)
+    else:
+        residuals = np.empty_like(values, dtype=float)
+        for label in dict.fromkeys(strata):
+            members = strata == label
+            residuals[members] = values[members] - np.median(values[members], axis=0)
+    mad = np.median(np.abs(residuals), axis=0)
+    return MAD_TO_STANDARD_DEVIATION * mad
+
+
+def _median_se_factor(n: int) -> float:
+    """Return the SE multiplier of a sample median relative to the sample mean.
+
+    For ``n == 2`` the median equals the mean (factor 1.0); for ``n >= 3`` uses
+    the normal asymptotic factor ``sqrt(pi / 2) ≈ 1.2533``.
+    """
+    return 1.0 if n <= MIN_WELLS_PER_GROUP else MEDIAN_STANDARD_ERROR_FACTOR
 
 
 def plate_offset(
@@ -451,37 +472,42 @@ def plate_offset(
     reference : numpy.ndarray
         The same control and kind among the plate's compound columns.
     plate_scale : numpy.ndarray
-        1.4826 times the MAD of all the plate's control wells, per feature.
+        1.4826 times the MAD of the plate's control wells, per feature.
+        Features with ``plate_scale == 0`` return ``NaN`` so they are excluded
+        from cross-plate shrinkage and left unshifted.
 
     Returns
     -------
     tuple of numpy.ndarray
         Per feature, in units of ``plate_scale``: the offset
         ``median(outer) - median(reference)``, and its standard error
-        ``1.2533 * sqrt(s_o ** 2 / n_o + s_r ** 2 / n_r)``, with ``s`` 1.4826
-        times the MAD of each set (the standard error of a median of normal
-        values is 1.2533 times that of a mean).
+        ``sqrt(c_o ** 2 / n_o + c_r ** 2 / n_r)`` using the pooled plate spread
+        ``plate_scale`` (with ``c = 1.0`` at ``n = 2`` and ``1.2533`` for
+        ``n >= 3``) so noisy 2-well MADs cannot dominate inverse-variance weights.
     """
     offset = np.median(outer, axis=0) - np.median(reference, axis=0)
-    error = MEDIAN_STANDARD_ERROR_FACTOR * np.sqrt(
-        _robust_spread(outer) ** 2 / len(outer)
-        + _robust_spread(reference) ** 2 / len(reference)
+    se_factor = float(
+        np.sqrt(
+            _median_se_factor(len(outer)) ** 2 / len(outer)
+            + _median_se_factor(len(reference)) ** 2 / len(reference)
+        )
     )
-    return offset / plate_scale, error / plate_scale
+    valid = plate_scale > 0
+    scaled_offset = np.full(offset.shape, np.nan, dtype=float)
+    scaled_error = np.full(offset.shape, np.nan, dtype=float)
+    scaled_offset[valid] = offset[valid] / plate_scale[valid]
+    scaled_error[valid] = se_factor
+    return scaled_offset, scaled_error
 
 
 def shrunk_plate_offsets(offsets: np.ndarray, errors: np.ndarray) -> np.ndarray:
-    """Shrink each plate's offset toward the other plates' (empirical Bayes).
+    """Shrink each plate's offset toward the pooled mean (empirical Bayes).
 
-    Feature by feature, `cytodxrx.position_map.shrink_amplitude` pulls each
-    plate's offset toward the weighted mean of the other plates, as far as the
-    plate-to-plate variance left after sampling error allows. With no real
-    offset that variance is about 0 and every plate gets the common mean; an
-    offset shared by the plates is kept; a plate-specific offset is kept as far
-    as the evidence supports. The pull is toward all plates of the experiment
-    with the same control and kind of cells, not toward a plate layout's
-    plates: a layout often has only two, and with fewer than two other plates
-    nothing is shrunk.
+    Feature by feature, `cytodxrx.position_map.shrink_amplitude` (DerSimonian &
+    Laird 1986; Viechtbauer 2005) pulls each valid plate's offset toward the
+    random-effects pooled mean, as far as the plate-to-plate variance left after
+    sampling error allows. Plates with ``NaN`` offset/error (zero control MAD)
+    are excluded from shrinkage and receive a 0 offset.
 
     Parameters
     ----------
@@ -495,14 +521,18 @@ def shrunk_plate_offsets(offsets: np.ndarray, errors: np.ndarray) -> np.ndarray:
     numpy.ndarray
         The shrunk offsets, plates by features.
     """
-    shrunk = np.empty_like(offsets)
+    shrunk = np.zeros_like(offsets, dtype=float)
     for feature in range(offsets.shape[1]):
+        valid = np.isfinite(offsets[:, feature]) & np.isfinite(errors[:, feature])
+        valid_plates = np.where(valid)[0]
+        if len(valid_plates) == 0:
+            continue
         estimates = {
-            plate: (offsets[plate, feature], errors[plate, feature])
-            for plate in range(offsets.shape[0])
+            int(plate): (float(offsets[plate, feature]), float(errors[plate, feature]))
+            for plate in valid_plates
         }
-        for plate in range(offsets.shape[0]):
-            shrunk[plate, feature] = shrink_amplitude(estimates, plate)
+        for plate in valid_plates:
+            shrunk[plate, feature] = shrink_amplitude(estimates, int(plate))
     return shrunk
 
 
@@ -514,7 +544,9 @@ def _shift_by_shrunk_offsets(
     """Move each plate's outer wells by minus its shrunk offset.
 
     One offset is fitted per plate, control, kind of cells and feature, and the
-    plates of one control and kind are shrunk together.
+    plates of one control and kind are shrunk together. Features with zero
+    control MAD on a plate are skipped on that plate rather than dividing by a
+    tiny floor.
     """
     identity = context.within_kind(context.compound)
     shift = np.zeros_like(values)
@@ -522,7 +554,8 @@ def _shift_by_shrunk_offsets(
     by_label = {}
     for rows, reference in pairs:
         plate = context.plate[rows[0]]
-        scale = _robust_spread(values[(context.plate == plate) & context.is_control])
+        plate_controls = (context.plate == plate) & context.is_control
+        scale = _raw_robust_spread(values[plate_controls], identity[plate_controls])
         offset, error = plate_offset(values[rows], values[reference], scale)
         by_label.setdefault(int(identity[rows[0]]), []).append(
             (rows, offset, error, scale)
@@ -533,7 +566,7 @@ def _shift_by_shrunk_offsets(
             np.array([error for _, _, error, _ in groups]),
         )
         for (rows, _, _, scale), plate_shrunk in zip(groups, shrunk, strict=True):
-            shift[rows] = -plate_shrunk * scale
+            shift[rows] = np.where(scale > 0, -plate_shrunk * scale, 0.0)
     return shift
 
 

@@ -124,8 +124,13 @@ def pair_similarity(
     context: CorrectionContext,
     usable: np.ndarray,
     pairs: dict[str, tuple[np.ndarray, np.ndarray]],
+    spread: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
     """Return the correlation of every pair of wells of each kind.
+
+    Features are centered within each plate first and then scaled by their
+    within-plate standard deviation (using ``spread`` when given so before and
+    after comparisons share identical feature weights).
 
     Parameters
     ----------
@@ -137,6 +142,9 @@ def pair_similarity(
         The features to use: finite in every well in use and not constant.
     pairs : dict
         The pairs of `well_pairs`.
+    spread : numpy.ndarray, optional
+        Per-feature scale to divide by after plate centering; by default
+        computed from ``values``' within-plate standard deviation.
 
     Returns
     -------
@@ -145,12 +153,12 @@ def pair_similarity(
     """
     in_use = context.role != "empty"
     work = values[:, usable]
-    spread = work[in_use].std(axis=0)
-    spread = np.where(spread > 0, spread, 1.0)
+    centered = center_within_groups(work[in_use], context.plate[in_use])
+    if spread is None:
+        spread = centered.std(axis=0)
+        spread = np.where(spread > 0, spread, 1.0)
     standardized = np.zeros_like(work)
-    standardized[in_use] = center_within_groups(
-        work[in_use] / spread, context.plate[in_use]
-    )
+    standardized[in_use] = centered / spread
     rows = _unit_rows(standardized)
     chunk_size = 10_000
     correlations: dict[str, np.ndarray] = {}
@@ -192,9 +200,15 @@ def replicate_check(
         correlation before and after; NaN where there are no pairs.
     """
     pairs = well_pairs(context, seed)
+    in_use = context.role != "empty"
+    before_centered = center_within_groups(
+        before[in_use][:, usable], context.plate[in_use]
+    )
+    spread = before_centered.std(axis=0)
+    spread = np.where(spread > 0, spread, 1.0)
     similarity = {
-        "before": pair_similarity(before, context, usable, pairs),
-        "after": pair_similarity(after, context, usable, pairs),
+        "before": pair_similarity(before, context, usable, pairs, spread=spread),
+        "after": pair_similarity(after, context, usable, pairs, spread=spread),
     }
     rows = []
     for name in PAIR_KINDS:

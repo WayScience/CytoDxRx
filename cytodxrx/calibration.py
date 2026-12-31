@@ -230,6 +230,8 @@ def participation_ratio(noise: np.ndarray) -> float:
         ``p**2 / sum(r_ij**2)`` over the correlation matrix ``r`` of ``p``
         features: ``p`` for independent features, 1 when all are one.
     """
+    if noise.shape[1] <= 1:
+        return float(noise.shape[1])
     correlation = np.corrcoef(noise, rowvar=False)
     return float(len(correlation) ** 2 / np.sum(correlation**2))
 
@@ -270,10 +272,19 @@ def _null_groups(
     groups = []
     for _ in range(draws):
         for group in compounds:
-            if any(len(controls[plate]) == 0 for plate in context.plate[group]):
+            plate_counts: dict[str, int] = {}
+            for plate in context.plate[group]:
+                plate_counts[plate] = plate_counts.get(plate, 0) + 1
+            if any(
+                len(controls[plate]) < count for plate, count in plate_counts.items()
+            ):
                 continue
-            wells = [rng.choice(controls[plate]) for plate in context.plate[group]]
-            if len(set(wells)) >= MIN_REPLICATES:
+            wells = [
+                int(well)
+                for plate, count in plate_counts.items()
+                for well in rng.choice(controls[plate], size=count, replace=False)
+            ]
+            if len(wells) >= MIN_REPLICATES:
                 groups.append(np.array(wells))
     return groups
 
@@ -483,7 +494,9 @@ def _cell_count_slope(
     for plate in dict.fromkeys(context.plate[controls]):
         rows = controls & (context.plate == plate)
         x[rows] = log_count[rows] - log_count[rows].mean()
-    spread = float(np.sqrt(np.mean(x[controls] ** 2)))
+    n_plates_counted = len(set(context.plate[controls]))
+    dof = max(int(controls.sum()) - n_plates_counted, 1)
+    spread = float(np.sqrt(np.sum(x[controls] ** 2) / dof))
     x[:] = 0
     in_cells = np.zeros(len(counts), dtype=bool)
     for cell in cells:
@@ -561,8 +574,9 @@ def fit_simulation_parameters(
         )
         quiet = residual - np.outer(centered_count, slopes) * well_noise
     tilt_units = tilt_shift / well_noise
+    quiet_units = quiet / well_noise
     n_features = round(
-        participation_ratio(_centered_within(noise_units, control_groups))
+        participation_ratio(_centered_within(quiet_units, control_groups))
     )
 
     compounds = _groups(identity, np.where(context.is_compound)[0])
@@ -572,10 +586,16 @@ def fit_simulation_parameters(
 
     tilt_size = 0.0
     if tilt_fitted:
-        variance = np.mean(
-            [tilt_units[context.plate == plate].var(axis=0) for plate in plates]
-        )
-        tilt_size = float(np.sqrt(variance / (2 * TILT_AMPLITUDE_SECOND_MOMENT)))
+        plate_variances = [
+            tilt_units[(context.plate == plate) & context.is_compound].var(
+                axis=0, ddof=1
+            )
+            for plate in plates
+            if ((context.plate == plate) & context.is_compound).sum() > 1
+        ]
+        if plate_variances:
+            variance = np.mean(plate_variances)
+            tilt_size = float(np.sqrt(variance / (2 * TILT_AMPLITUDE_SECOND_MOMENT)))
     # the variance of one column level of the tilt, with the layout amplitude
     tilt_variance = tilt_size**2 * TILT_AMPLITUDE_SECOND_MOMENT
 

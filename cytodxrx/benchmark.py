@@ -193,7 +193,9 @@ def b_score(values: np.ndarray, context: CorrectionContext) -> np.ndarray:
         residuals = grid[rows, columns]
         center = np.median(residuals, axis=0)
         mad = np.median(np.abs(residuals - center), axis=0)
-        scores[in_use] = residuals / (MAD_TO_STANDARD_DEVIATION * mad + SCALE_EPSILON)
+        scores[in_use] = (residuals - center) / (
+            MAD_TO_STANDARD_DEVIATION * mad + SCALE_EPSILON
+        )
     return scores
 
 

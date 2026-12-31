@@ -150,10 +150,34 @@ def _control_wells_by_plate(
     return controls
 
 
+def _centered_control_residuals(
+    control_values: np.ndarray, strata: np.ndarray | None
+) -> np.ndarray:
+    """Return control values centered within each stratum (control and kind)."""
+    if strata is None:
+        return control_values - np.median(control_values, axis=0)
+    residuals = np.empty_like(control_values, dtype=float)
+    for label in dict.fromkeys(strata):
+        members = strata == label
+        residuals[members] = control_values[members] - np.median(
+            control_values[members], axis=0
+        )
+    return residuals
+
+
 def fit_plate_scale(
-    values: np.ndarray, plate_of_each_well: np.ndarray, is_control: np.ndarray
+    values: np.ndarray,
+    plate_of_each_well: np.ndarray,
+    is_control: np.ndarray,
+    stratum: np.ndarray | None = None,
 ) -> PlateScale:
     """Fit the center and scale of every plate on its control wells.
+
+    Uses the median and ``1.4826 * MAD`` (Rousseeuw & Croux 1993). When
+    ``stratum`` is given (for example, control identity and cell kind), the MAD
+    is computed on within-stratum centered control residuals so biological
+    differences between controls or cell kinds do not inflate the technical
+    scale.
 
     Parameters
     ----------
@@ -163,6 +187,9 @@ def fit_plate_scale(
         The plate of each well.
     is_control : numpy.ndarray
         Whether each well is a control well.
+    stratum : numpy.ndarray, optional
+        Stratum label per well (such as control and cell kind) used to center
+        control residuals before computing MAD.
 
     Returns
     -------
@@ -179,21 +206,27 @@ def fit_plate_scale(
     for index in controls.values():
         control_values = values[index]
         center = np.median(control_values, axis=0)
-        mad = np.median(np.abs(control_values - center), axis=0)
+        residuals = _centered_control_residuals(
+            control_values, None if stratum is None else stratum[index]
+        )
+        mad = np.median(np.abs(residuals), axis=0)
         centers.append(center)
         scales.append(MAD_TO_STANDARD_DEVIATION * mad)
     return PlateScale(tuple(controls), np.array(centers), np.array(scales))
 
 
 def variant_features(
-    values: np.ndarray, plate_of_each_well: np.ndarray, is_control: np.ndarray
+    values: np.ndarray,
+    plate_of_each_well: np.ndarray,
+    is_control: np.ndarray,
+    stratum: np.ndarray | None = None,
 ) -> np.ndarray:
     """Say which features vary in the control wells of every plate.
 
-    A feature varies on a plate when its raw MAD over the control wells is not 0
-    and its absolute MAD over median is above
-    `cytodxrx.decision_rules.MIN_ABS_COEFFICIENT_OF_VARIATION`; a median of 0
-    counts as not varying.
+    A feature varies on a plate when its raw MAD over the control wells is
+    strictly positive and either its control median is 0 (signed features such
+    as correlations or orientations) or its absolute MAD over median exceeds
+    `cytodxrx.decision_rules.MIN_ABS_COEFFICIENT_OF_VARIATION`.
 
     Parameters
     ----------
@@ -203,6 +236,9 @@ def variant_features(
         The plate of each well.
     is_control : numpy.ndarray
         Whether each well is a control well.
+    stratum : numpy.ndarray, optional
+        Stratum label per well (such as control and cell kind) used to center
+        control residuals before computing MAD.
 
     Returns
     -------
@@ -214,9 +250,14 @@ def variant_features(
     for index in controls.values():
         control_values = values[index]
         median = np.median(control_values, axis=0)
-        mad = np.median(np.abs(control_values - median), axis=0)
+        residuals = _centered_control_residuals(
+            control_values, None if stratum is None else stratum[index]
+        )
+        mad = np.median(np.abs(residuals), axis=0)
         with np.errstate(divide="ignore", invalid="ignore"):
             ratio = np.abs(mad / median)
         ratio = np.where(np.isfinite(ratio), ratio, 0.0)
-        varies &= (mad != 0) & (ratio > MIN_ABS_COEFFICIENT_OF_VARIATION)
+        varies &= (mad > 0) & (
+            (median == 0) | (ratio > MIN_ABS_COEFFICIENT_OF_VARIATION)
+        )
     return varies

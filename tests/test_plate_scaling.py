@@ -25,7 +25,8 @@ def test_scale_is_the_median_and_scaled_mad_of_the_controls() -> None:
 
 
 def test_features_that_do_not_vary_on_every_plate_are_flagged() -> None:
-    # f0 varies on both plates; f1 is constant on plate Q; f2 has median 0 on P.
+    # f0 varies on both plates; f1 is constant on plate Q; f2 is a signed
+    # feature with median 0 and MAD 1 on plate P (must be kept).
     values = np.array(
         [
             [1.0, 1.0, -1.0],
@@ -40,7 +41,7 @@ def test_features_that_do_not_vary_on_every_plate_are_flagged() -> None:
     assert variant_features(values, plates, np.ones(6, dtype=bool)).tolist() == [
         True,
         False,
-        False,
+        True,
     ]
 
 

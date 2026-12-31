@@ -120,6 +120,7 @@ def _statistic(
             *plate_size,
         )
         predicted = row_mean[rows[fold.held_out]] + column_mean[columns[fold.held_out]]
+        predicted = predicted - predicted.mean(axis=0)
         numerator += float((predicted * fold.observed).sum())
         predicted_energy += float((predicted**2).sum())
         observed_energy += float((fold.observed**2).sum())
@@ -203,7 +204,11 @@ def held_out_map_test(
         )
     plate_size = (n_rows, n_columns)
     observed = _statistic(profiles.rows, profiles.columns, folds, plate_size)
-    members_of = {layout: np.where(profiles.layouts == layout)[0] for layout in layouts}
+    # Shuffle within each (layout, kind) stratum so heteroscedastic cell kinds
+    # occupying different plate regions remain exchangeable under the null.
+    members_of = {
+        stratum: np.where(group == stratum)[0] for stratum in dict.fromkeys(group)
+    }
     rng = np.random.default_rng(seed)
     null = np.empty(n_permutations)
     for draw in range(n_permutations):
