@@ -54,7 +54,13 @@ See [docs/statistics.md](docs/statistics.md) for full derivations and citations,
 
 ## Install
 
-Requires Python 3.11–3.14 and [uv](https://docs.astral.sh/uv/):
+Requires Python 3.11–3.14:
+
+```bash
+pip install cytodxrx
+```
+
+Or install from source with [uv](https://docs.astral.sh/uv/) for development:
 
 ```bash
 git clone https://github.com/WayScience/CytoDxRx

@@ -1,20 +1,27 @@
 ---
-# template configuration for release-drafter
+# template configuration for release-drafter (v8+)
 # see: https://github.com/release-drafter/release-drafter
 name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
+categories:
+  - type: version-resolver
+    semver-increment: major
+    when:
+      labels:
+        - "release-major"
+  - type: version-resolver
+    semver-increment: minor
+    when:
+      labels:
+        - "release-minor"
+  - type: version-resolver
+    semver-increment: patch
+    when:
+      labels:
+        - "release-patch"
 version-resolver:
-  major:
-    labels:
-      - "release-major"
-  minor:
-    labels:
-      - "release-minor"
-  patch:
-    labels:
-      - "release-patch"
   default: patch
-change-template: "- $TITLE (@$AUTHOR via #$NUMBER)"
+pr-template: "- $CHANGE_TITLE (@$CHANGE_AUTHOR via #$PR_NUMBER)"
 template: |
   ## Changes
 
