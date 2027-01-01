@@ -1725,8 +1725,9 @@ number of limitations found.</p>
 On many plates the control wells of one control column differ from those of
 another by a plate-specific offset, although they hold the same substance.
 Within each plate, control, kind of cells and feature, the control wells of each
-control column are mapped, keeping their ranks, onto the pooled distribution of
-the plate’s wells of that control and kind in all control columns.
+control column are mapped, keeping their ranks, onto the rank-averaged quantile
+reference (Bolstad et al. 2003) across all control columns of that plate, control
+and kind.
 Only columns that hold controls and no compounds take part. Matching within one
 kind of cells keeps the difference between kinds, which is biology: pooling a
 column of mostly healthy cells with one of mostly failing cells would pull both
@@ -1803,7 +1804,7 @@ are shuffled among the control wells of each plate.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="cytodxrx.corrections.control_columns.ControlColumnAlignment.fit">
 <span class="sig-name descname"><span class="pre">fit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><span class="pre">CorrectionContext</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#cytodxrx.correction.FittedCorrection" title="cytodxrx.correction.FittedCorrection"><span class="pre">FittedCorrection</span></a></span></span><a class="reference internal" href="_modules/cytodxrx/corrections/control_columns.html#ControlColumnAlignment.fit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.corrections.control_columns.ControlColumnAlignment.fit" title="Link to this definition">¶</a></dt>
-<dd><p>Map the controls of each control column onto the plate’s pooled controls.</p>
+<dd><p>Map each control column onto the rank-averaged quantile reference.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1914,15 +1915,17 @@ keeping ranks, onto the layout’s compound wells.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>outer</strong> (<em>numpy.ndarray</em>) – The outer wells of one control and kind of cells, by features.</p></li>
 <li><p><strong>reference</strong> (<em>numpy.ndarray</em>) – The same control and kind among the plate’s compound columns.</p></li>
-<li><p><strong>plate_scale</strong> (<em>numpy.ndarray</em>) – 1.4826 times the MAD of all the plate’s control wells, per feature.</p></li>
+<li><p><strong>plate_scale</strong> (<em>numpy.ndarray</em>) – 1.4826 times the MAD of the plate’s control wells, per feature.
+Features with <code class="docutils literal notranslate"><span class="pre">plate_scale</span> <span class="pre">==</span> <span class="pre">0</span></code> return <code class="docutils literal notranslate"><span class="pre">NaN</span></code> so they are excluded
+from cross-plate shrinkage and left unshifted.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>Per feature, in units of <code class="docutils literal notranslate"><span class="pre">plate_scale</span></code>: the offset
 <code class="docutils literal notranslate"><span class="pre">median(outer)</span> <span class="pre">-</span> <span class="pre">median(reference)</span></code>, and its standard error
-<code class="docutils literal notranslate"><span class="pre">1.2533</span> <span class="pre">*</span> <span class="pre">sqrt(s_o</span> <span class="pre">**</span> <span class="pre">2</span> <span class="pre">/</span> <span class="pre">n_o</span> <span class="pre">+</span> <span class="pre">s_r</span> <span class="pre">**</span> <span class="pre">2</span> <span class="pre">/</span> <span class="pre">n_r)</span></code>, with <code class="docutils literal notranslate"><span class="pre">s</span></code> 1.4826
-times the MAD of each set (the standard error of a median of normal
-values is 1.2533 times that of a mean).</p>
+<code class="docutils literal notranslate"><span class="pre">sqrt(c_o</span> <span class="pre">**</span> <span class="pre">2</span> <span class="pre">/</span> <span class="pre">n_o</span> <span class="pre">+</span> <span class="pre">c_r</span> <span class="pre">**</span> <span class="pre">2</span> <span class="pre">/</span> <span class="pre">n_r)</span></code> using the pooled plate spread
+<code class="docutils literal notranslate"><span class="pre">plate_scale</span></code> (with <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">1.0</span></code> at <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">=</span> <span class="pre">2</span></code> and <code class="docutils literal notranslate"><span class="pre">1.2533</span></code> for
+<code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">&gt;=</span> <span class="pre">3</span></code>) so noisy 2-well MADs cannot dominate inverse-variance weights.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>tuple of numpy.ndarray</p>
@@ -1933,16 +1936,12 @@ values is 1.2533 times that of a mean).</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.corrections.control_columns.shrunk_plate_offsets">
 <span class="sig-prename descclassname"><span class="pre">cytodxrx.corrections.control_columns.</span></span><span class="sig-name descname"><span class="pre">shrunk_plate_offsets</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">offsets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">errors</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/cytodxrx/corrections/control_columns.html#shrunk_plate_offsets"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.corrections.control_columns.shrunk_plate_offsets" title="Link to this definition">¶</a></dt>
-<dd><p>Shrink each plate’s offset toward the other plates’ (empirical Bayes).</p>
-<p>Feature by feature, <cite>cytodxrx.position_map.shrink_amplitude</cite> pulls each
-plate’s offset toward the weighted mean of the other plates, as far as the
-plate-to-plate variance left after sampling error allows. With no real
-offset that variance is about 0 and every plate gets the common mean; an
-offset shared by the plates is kept; a plate-specific offset is kept as far
-as the evidence supports. The pull is toward all plates of the experiment
-with the same control and kind of cells, not toward a plate layout’s
-plates: a layout often has only two, and with fewer than two other plates
-nothing is shrunk.</p>
+<dd><p>Shrink each plate’s offset toward the pooled mean (empirical Bayes).</p>
+<p>Feature by feature, <cite>cytodxrx.position_map.shrink_amplitude</cite> (DerSimonian &amp;
+Laird 1986; Viechtbauer 2005) pulls each valid plate’s offset toward the
+random-effects pooled mean, as far as the plate-to-plate variance left after
+sampling error allows. Plates with <code class="docutils literal notranslate"><span class="pre">NaN</span></code> offset/error (zero control MAD)
+are excluded from shrinkage and receive a 0 offset.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1963,11 +1962,14 @@ nothing is shrunk.</p>
 <p>The number of cells in a well, a proxy for confluence, shifts many features.
 Control wells hold the same substance, so variation that follows their cell count
 inside a plate and column is technical.
-One slope per feature is fitted on that variation, in plate-scaled units:</p>
-<p><code class="docutils literal notranslate"><span class="pre">slope</span> <span class="pre">=</span> <span class="pre">sum(z</span> <span class="pre">*</span> <span class="pre">y)</span> <span class="pre">/</span> <span class="pre">sum(z</span> <span class="pre">**</span> <span class="pre">2)</span></code></p>
+One bounded-influence slope per feature is fitted on that variation, in
+plate-scaled units:</p>
+<p><code class="docutils literal notranslate"><span class="pre">slope</span> <span class="pre">=</span> <span class="pre">sum(w</span> <span class="pre">*</span> <span class="pre">z</span> <span class="pre">*</span> <span class="pre">y)</span> <span class="pre">/</span> <span class="pre">sum(w</span> <span class="pre">*</span> <span class="pre">z</span> <span class="pre">**</span> <span class="pre">2)</span></code></p>
 <p>where <code class="docutils literal notranslate"><span class="pre">z</span></code> is the log cell count and <code class="docutils literal notranslate"><span class="pre">y</span></code> the feature of a control well, both
 centered within plate, column, control and kind of cells (wells of one kind,
-such as one donor, from the biology columns of the experiment file).</p>
+such as one donor, from the biology columns of the experiment file), and
+<code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">=</span> <span class="pre">min(1,</span> <span class="pre">limit</span> <span class="pre">/</span> <span class="pre">|z|)</span></code> with <code class="docutils literal notranslate"><span class="pre">limit</span> <span class="pre">=</span> <span class="pre">3</span> <span class="pre">*</span> <span class="pre">1.4826</span> <span class="pre">*</span> <span class="pre">median(|z|)</span></code> (or
+<code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">=</span> <span class="pre">1</span></code> when <code class="docutils literal notranslate"><span class="pre">z</span> <span class="pre">=</span> <span class="pre">0</span></code> or the MAD is 0).</p>
 <p><strong>Which count is adjusted is a choice with flaws, so the default adjusts nothing.</strong>
 A compound well’s count is partly technical (plating, position) and partly the
 compound’s own effect, such as toxicity or slowed growth, which is biology.
@@ -3960,8 +3962,11 @@ into the wells of <code class="docutils literal notranslate"><span class="pre">c
 
 <dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.replicate_check.pair_similarity">
-<span class="sig-prename descclassname"><span class="pre">cytodxrx.replicate_check.</span></span><span class="sig-name descname"><span class="pre">pair_similarity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><span class="pre">CorrectionContext</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">usable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pairs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/cytodxrx/replicate_check.html#pair_similarity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.replicate_check.pair_similarity" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.replicate_check.</span></span><span class="sig-name descname"><span class="pre">pair_similarity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><span class="pre">CorrectionContext</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">usable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pairs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spread</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/cytodxrx/replicate_check.html#pair_similarity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.replicate_check.pair_similarity" title="Link to this definition">¶</a></dt>
 <dd><p>Return the correlation of every pair of wells of each kind.</p>
+<p>Features are centered within each plate first and then scaled by their
+within-plate standard deviation (using <code class="docutils literal notranslate"><span class="pre">spread</span></code> when given so before and
+after comparisons share identical feature weights).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -3969,6 +3974,8 @@ into the wells of <code class="docutils literal notranslate"><span class="pre">c
 <li><p><strong>context</strong> (<a class="reference internal" href="#cytodxrx.correction.CorrectionContext" title="cytodxrx.correction.CorrectionContext"><em>cytodxrx.correction.CorrectionContext</em></a>) – The design of every well.</p></li>
 <li><p><strong>usable</strong> (<em>numpy.ndarray</em>) – The features to use: finite in every well in use and not constant.</p></li>
 <li><p><strong>pairs</strong> (<em>dict</em>) – The pairs of <cite>well_pairs</cite>.</p></li>
+<li><p><strong>spread</strong> (<em>numpy.ndarray</em><em>, </em><em>optional</em>) – Per-feature scale to divide by after plate centering; by default
+computed from <code class="docutils literal notranslate"><span class="pre">values</span></code>’ within-plate standard deviation.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -4013,7 +4020,7 @@ module, and the reports and the correction plan record the numbers they used.</p
 <dl class="py data">
 <dt class="sig sig-object py" id="cytodxrx.decision_rules.SIGNIFICANCE_LEVEL">
 <span class="sig-prename descclassname"><span class="pre">cytodxrx.decision_rules.</span></span><span class="sig-name descname"><span class="pre">SIGNIFICANCE_LEVEL</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.01</span></span><a class="headerlink" href="#cytodxrx.decision_rules.SIGNIFICANCE_LEVEL" title="Link to this definition">¶</a></dt>
-<dd><p>A test finds an effect when its p-value is below this level.</p>
+<dd><p>A test finds an effect when its p-value is at or below this level.</p>
 <p>When one question is asked of several plate layouts, the level is divided by the
 number of tests (Bonferroni), so the chance of any false finding stays at or below
 it.</p>
@@ -4021,10 +4028,11 @@ it.</p>
 
 <dl class="py data">
 <dt class="sig sig-object py" id="cytodxrx.decision_rules.N_PERMUTATIONS">
-<span class="sig-prename descclassname"><span class="pre">cytodxrx.decision_rules.</span></span><span class="sig-name descname"><span class="pre">N_PERMUTATIONS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">199</span></span><a class="headerlink" href="#cytodxrx.decision_rules.N_PERMUTATIONS" title="Link to this definition">¶</a></dt>
-<dd><p>The number of shuffles in a permutation test.</p>
-<p>With 199 shuffles the smallest possible p-value is 1 / 200 = 0.005, below
-<cite>SIGNIFICANCE_LEVEL</cite>.</p>
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.decision_rules.</span></span><span class="sig-name descname"><span class="pre">N_PERMUTATIONS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">999</span></span><a class="headerlink" href="#cytodxrx.decision_rules.N_PERMUTATIONS" title="Link to this definition">¶</a></dt>
+<dd><p>The number of shuffles in a permutation test (Marriott 1979; Jöckel 1986).</p>
+<p>With 999 shuffles and Phipson &amp; Smyth (2010) <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">=</span> <span class="pre">(1</span> <span class="pre">+</span> <span class="pre">b)</span> <span class="pre">/</span> <span class="pre">(1</span> <span class="pre">+</span> <span class="pre">B)</span></code>, the
+p-value resolution is 0.001, avoiding the severe Monte Carlo power loss of 199
+shuffles at <code class="docutils literal notranslate"><span class="pre">alpha</span> <span class="pre">=</span> <span class="pre">0.01</span></code>.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -4266,7 +4274,7 @@ squared map values).</p>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">sum(profiles</span> <span class="pre">*</span> <span class="pre">map)</span> <span class="pre">/</span> <span class="pre">sum(map</span> <span class="pre">**</span> <span class="pre">2)</span></code>.</p>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">sum(profiles</span> <span class="pre">*</span> <span class="pre">map)</span> <span class="pre">/</span> <span class="pre">sum(map</span> <span class="pre">**</span> <span class="pre">2)</span></code>, or <code class="docutils literal notranslate"><span class="pre">0.0</span></code> if the map is 0.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>float</p>
@@ -4277,22 +4285,32 @@ squared map values).</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.position_map.shrink_amplitude">
 <span class="sig-prename descclassname"><span class="pre">cytodxrx.position_map.</span></span><span class="sig-name descname"><span class="pre">shrink_amplitude</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">amplitudes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Mapping</span><span class="p"><span class="pre">[</span></span><span class="pre">_Key</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">_Key</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="reference internal" href="_modules/cytodxrx/position_map.html#shrink_amplitude"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.position_map.shrink_amplitude" title="Link to this definition">¶</a></dt>
-<dd><p>Shrink one layout’s amplitude toward the other layouts (empirical Bayes).</p>
-<p>Let <code class="docutils literal notranslate"><span class="pre">a</span></code> and <code class="docutils literal notranslate"><span class="pre">se</span></code> be the amplitudes and standard errors of the other layouts.
-<code class="docutils literal notranslate"><span class="pre">tau2</span> <span class="pre">=</span> <span class="pre">max(0,</span> <span class="pre">var(a)</span> <span class="pre">-</span> <span class="pre">mean(se</span> <span class="pre">**</span> <span class="pre">2))</span></code> is the layout-to-layout variance left
-after sampling error, <code class="docutils literal notranslate"><span class="pre">mean</span></code> is the average of <code class="docutils literal notranslate"><span class="pre">a</span></code> weighted by
-<code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">(se</span> <span class="pre">**</span> <span class="pre">2</span> <span class="pre">+</span> <span class="pre">tau2)</span></code>, and the result is <code class="docutils literal notranslate"><span class="pre">mean</span> <span class="pre">+</span> <span class="pre">w</span> <span class="pre">*</span> <span class="pre">(own</span> <span class="pre">-</span> <span class="pre">mean)</span></code> with
-<code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">=</span> <span class="pre">tau2</span> <span class="pre">/</span> <span class="pre">(tau2</span> <span class="pre">+</span> <span class="pre">own_se</span> <span class="pre">**</span> <span class="pre">2)</span></code>, between 0 and 1.
-With fewer than two other layouts the own amplitude is returned.</p>
+<dd><p>Shrink one unit’s estimate toward the pooled mean (empirical Bayes).</p>
+<p>Uses the DerSimonian &amp; Laird (1986) random-effects moment estimator for the
+between-unit variance <code class="docutils literal notranslate"><span class="pre">tau2</span></code> across all <code class="docutils literal notranslate"><span class="pre">K</span></code> units (Viechtbauer 2005):</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[w_i = \frac{1}{\sigma_i^2}, \quad
+\bar a_w = \frac{\sum w_i a_i}{\sum w_i}, \quad
+Q = \sum w_i (a_i - \bar a_w)^2, \quad
+\tau^2 = \max\!\left(
+    0, \frac{Q - (K - 1)}{\sum w_i - \sum w_i^2 / \sum w_i}
+\right)\]</div>
+</div>
+<p>Then <code class="docutils literal notranslate"><span class="pre">mu</span></code> is the inverse-variance mean with weights <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">(sigma_i^2</span> <span class="pre">+</span> <span class="pre">tau2)</span></code>,
+and the empirical Bayes posterior mean is
+<code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">+</span> <span class="pre">(tau2</span> <span class="pre">/</span> <span class="pre">(tau2</span> <span class="pre">+</span> <span class="pre">own_se^2))</span> <span class="pre">*</span> <span class="pre">(own</span> <span class="pre">-</span> <span class="pre">mu)</span></code> (Morris 1983).
+With fewer than three units total, or when <code class="docutils literal notranslate"><span class="pre">own_se</span> <span class="pre">==</span> <span class="pre">0</span></code>, the unit’s own
+estimate is returned unchanged.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>amplitudes</strong> (<em>dict</em>) – Each layout’s amplitude and standard error.</p></li>
-<li><p><strong>target</strong> (<em>hashable</em>) – The layout to shrink.</p></li>
+<li><p><strong>amplitudes</strong> (<em>mapping</em>) – Each unit’s estimate and standard error.</p></li>
+<li><p><strong>target</strong> (<em>hashable</em>) – The unit to shrink.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The shrunk amplitude.</p>
+<dd class="field-even"><p>The shrunk estimate, always between <code class="docutils literal notranslate"><span class="pre">own</span></code> and the pooled mean <code class="docutils literal notranslate"><span class="pre">mu</span></code>.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>float</p>
@@ -4648,14 +4666,21 @@ scaled; <cite>variant_features</cite> says which features can.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.plate_scaling.fit_plate_scale">
-<span class="sig-prename descclassname"><span class="pre">cytodxrx.plate_scaling.</span></span><span class="sig-name descname"><span class="pre">fit_plate_scale</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plate_of_each_well</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_control</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#cytodxrx.plate_scaling.PlateScale" title="cytodxrx.plate_scaling.PlateScale"><span class="pre">PlateScale</span></a></span></span><a class="reference internal" href="_modules/cytodxrx/plate_scaling.html#fit_plate_scale"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plate_scaling.fit_plate_scale" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.plate_scaling.</span></span><span class="sig-name descname"><span class="pre">fit_plate_scale</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plate_of_each_well</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_control</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stratum</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#cytodxrx.plate_scaling.PlateScale" title="cytodxrx.plate_scaling.PlateScale"><span class="pre">PlateScale</span></a></span></span><a class="reference internal" href="_modules/cytodxrx/plate_scaling.html#fit_plate_scale"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plate_scaling.fit_plate_scale" title="Link to this definition">¶</a></dt>
 <dd><p>Fit the center and scale of every plate on its control wells.</p>
+<p>Uses the median and <code class="docutils literal notranslate"><span class="pre">1.4826</span> <span class="pre">*</span> <span class="pre">MAD</span></code> (Rousseeuw &amp; Croux 1993). When
+<code class="docutils literal notranslate"><span class="pre">stratum</span></code> is given (for example, control identity and cell kind), the MAD
+is computed on within-stratum centered control residuals so biological
+differences between controls or cell kinds do not inflate the technical
+scale.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>values</strong> (<em>numpy.ndarray</em>) – Wells by features, in original units.</p></li>
 <li><p><strong>plate_of_each_well</strong> (<em>numpy.ndarray</em>) – The plate of each well.</p></li>
 <li><p><strong>is_control</strong> (<em>numpy.ndarray</em>) – Whether each well is a control well.</p></li>
+<li><p><strong>stratum</strong> (<em>numpy.ndarray</em><em>, </em><em>optional</em>) – Stratum label per well (such as control and cell kind) used to center
+control residuals before computing MAD.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -4672,18 +4697,20 @@ scaled; <cite>variant_features</cite> says which features can.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.plate_scaling.variant_features">
-<span class="sig-prename descclassname"><span class="pre">cytodxrx.plate_scaling.</span></span><span class="sig-name descname"><span class="pre">variant_features</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plate_of_each_well</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_control</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/cytodxrx/plate_scaling.html#variant_features"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plate_scaling.variant_features" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.plate_scaling.</span></span><span class="sig-name descname"><span class="pre">variant_features</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plate_of_each_well</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_control</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stratum</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/cytodxrx/plate_scaling.html#variant_features"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.plate_scaling.variant_features" title="Link to this definition">¶</a></dt>
 <dd><p>Say which features vary in the control wells of every plate.</p>
-<p>A feature varies on a plate when its raw MAD over the control wells is not 0
-and its absolute MAD over median is above
-<cite>cytodxrx.decision_rules.MIN_ABS_COEFFICIENT_OF_VARIATION</cite>; a median of 0
-counts as not varying.</p>
+<p>A feature varies on a plate when its raw MAD over the control wells is
+strictly positive and either its control median is 0 (signed features such
+as correlations or orientations) or its absolute MAD over median exceeds
+<cite>cytodxrx.decision_rules.MIN_ABS_COEFFICIENT_OF_VARIATION</cite>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>values</strong> (<em>numpy.ndarray</em>) – Wells by features, in original units.</p></li>
 <li><p><strong>plate_of_each_well</strong> (<em>numpy.ndarray</em>) – The plate of each well.</p></li>
 <li><p><strong>is_control</strong> (<em>numpy.ndarray</em>) – Whether each well is a control well.</p></li>
+<li><p><strong>stratum</strong> (<em>numpy.ndarray</em><em>, </em><em>optional</em>) – Stratum label per well (such as control and cell kind) used to center
+control residuals before computing MAD.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -4738,7 +4765,29 @@ counts as not varying.</p>
 </dl>
 </dd></dl>
 
-<p id="module-cytodxrx.corrections.quantile_matching">Rank-preserving matching of one set of values onto a reference distribution.</p>
+<p id="module-cytodxrx.corrections.quantile_matching">Rank-preserving matching and quantile normalization (Bolstad et al. 2003).</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="cytodxrx.corrections.quantile_matching.rank_averaged_reference">
+<span class="sig-prename descclassname"><span class="pre">cytodxrx.corrections.quantile_matching.</span></span><span class="sig-name descname"><span class="pre">rank_averaged_reference</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">groups</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/cytodxrx/corrections/quantile_matching.html#rank_averaged_reference"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.corrections.quantile_matching.rank_averaged_reference" title="Link to this definition">¶</a></dt>
+<dd><p>Build a rank-averaged reference distribution across groups (Bolstad et al. 2003).</p>
+<p>Each group is sorted along the wells axis, interpolated onto a common
+percentile grid of length <code class="docutils literal notranslate"><span class="pre">max(len(g)</span> <span class="pre">for</span> <span class="pre">g</span> <span class="pre">in</span> <span class="pre">groups)</span></code>, and averaged
+across groups. Unlike pooling raw values from shifted groups, averaging
+sorted quantiles removes location offsets without creating a bimodal
+mixture distribution.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>groups</strong> (<em>sequence</em><em> of </em><em>numpy.ndarray</em>) – Non-empty arrays of shape <code class="docutils literal notranslate"><span class="pre">(n_wells,</span> <span class="pre">n_features)</span></code>.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Sorted reference array of shape <code class="docutils literal notranslate"><span class="pre">(max_wells,</span> <span class="pre">n_features)</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="cytodxrx.corrections.quantile_matching.match_to_reference">
 <span class="sig-prename descclassname"><span class="pre">cytodxrx.corrections.quantile_matching.</span></span><span class="sig-name descname"><span class="pre">match_to_reference</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reference_sorted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="_modules/cytodxrx/corrections/quantile_matching.html#match_to_reference"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cytodxrx.corrections.quantile_matching.match_to_reference" title="Link to this definition">¶</a></dt>
@@ -4746,7 +4795,7 @@ counts as not varying.</p>
 <p>The value of rank <code class="docutils literal notranslate"><span class="pre">k</span></code> among <code class="docutils literal notranslate"><span class="pre">n</span></code> (counted from 0) sits at the percentile
 <code class="docutils literal notranslate"><span class="pre">(k</span> <span class="pre">+</span> <span class="pre">0.5)</span> <span class="pre">/</span> <span class="pre">n</span></code> and is replaced by the reference value at that percentile,
 interpolated linearly between the reference values at <code class="docutils literal notranslate"><span class="pre">(j</span> <span class="pre">+</span> <span class="pre">0.5)</span> <span class="pre">/</span> <span class="pre">m</span></code>.
-Tied values get distinct ranks in their order of appearance.</p>
+Tied values get distinct ranks in their order of appearance (stable sort).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -6070,7 +6119,7 @@ CytoDxRx found it).</p>
         <div class="bottom-of-page">
           <div class="left-details">
             <div class="copyright">
-                Copyright &#169; 2026, Way Science
+                Copyright &#169; 2027, Way Science
             </div>
             Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
             
@@ -6424,6 +6473,7 @@ CytoDxRx found it).</p>
 <li><a class="reference internal" href="#cytodxrx.plate_scaling.variant_features"><code class="docutils literal notranslate"><span class="pre">variant_features()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.group_statistics.center_within_groups"><code class="docutils literal notranslate"><span class="pre">center_within_groups()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.group_statistics.clip_to_group_quantiles"><code class="docutils literal notranslate"><span class="pre">clip_to_group_quantiles()</span></code></a></li>
+<li><a class="reference internal" href="#cytodxrx.corrections.quantile_matching.rank_averaged_reference"><code class="docutils literal notranslate"><span class="pre">rank_averaged_reference()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.corrections.quantile_matching.match_to_reference"><code class="docutils literal notranslate"><span class="pre">match_to_reference()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.config_checks.load_yaml"><code class="docutils literal notranslate"><span class="pre">load_yaml()</span></code></a></li>
 <li><a class="reference internal" href="#cytodxrx.config_checks.check_keys"><code class="docutils literal notranslate"><span class="pre">check_keys()</span></code></a></li>
@@ -6546,11 +6596,13 @@ CytoDxRx found it).</p>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=9111e64d"></script>
+</div><script src="_static/documentation_options.js?v=444d1df8"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="_static/copybutton.js?v=f281be69"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     </body>
 </html>

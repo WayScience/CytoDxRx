@@ -388,8 +388,13 @@
     <span class="n">context</span><span class="p">:</span> <span class="n">CorrectionContext</span><span class="p">,</span>
     <span class="n">usable</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
     <span class="n">pairs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]],</span>
+    <span class="n">spread</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the correlation of every pair of wells of each kind.</span>
+
+<span class="sd">    Features are centered within each plate first and then scaled by their</span>
+<span class="sd">    within-plate standard deviation (using ``spread`` when given so before and</span>
+<span class="sd">    after comparisons share identical feature weights).</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -401,6 +406,9 @@
 <span class="sd">        The features to use: finite in every well in use and not constant.</span>
 <span class="sd">    pairs : dict</span>
 <span class="sd">        The pairs of `well_pairs`.</span>
+<span class="sd">    spread : numpy.ndarray, optional</span>
+<span class="sd">        Per-feature scale to divide by after plate centering; by default</span>
+<span class="sd">        computed from ``values``' within-plate standard deviation.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -409,12 +417,12 @@
 <span class="sd">    """</span>
     <span class="n">in_use</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">role</span> <span class="o">!=</span> <span class="s2">"empty"</span>
     <span class="n">work</span> <span class="o">=</span> <span class="n">values</span><span class="p">[:,</span> <span class="n">usable</span><span class="p">]</span>
-    <span class="n">spread</span> <span class="o">=</span> <span class="n">work</span><span class="p">[</span><span class="n">in_use</span><span class="p">]</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-    <span class="n">spread</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">spread</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">spread</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+    <span class="n">centered</span> <span class="o">=</span> <span class="n">center_within_groups</span><span class="p">(</span><span class="n">work</span><span class="p">[</span><span class="n">in_use</span><span class="p">],</span> <span class="n">context</span><span class="o">.</span><span class="n">plate</span><span class="p">[</span><span class="n">in_use</span><span class="p">])</span>
+    <span class="k">if</span> <span class="n">spread</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">spread</span> <span class="o">=</span> <span class="n">centered</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">spread</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">spread</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">spread</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
     <span class="n">standardized</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">work</span><span class="p">)</span>
-    <span class="n">standardized</span><span class="p">[</span><span class="n">in_use</span><span class="p">]</span> <span class="o">=</span> <span class="n">center_within_groups</span><span class="p">(</span>
-        <span class="n">work</span><span class="p">[</span><span class="n">in_use</span><span class="p">]</span> <span class="o">/</span> <span class="n">spread</span><span class="p">,</span> <span class="n">context</span><span class="o">.</span><span class="n">plate</span><span class="p">[</span><span class="n">in_use</span><span class="p">]</span>
-    <span class="p">)</span>
+    <span class="n">standardized</span><span class="p">[</span><span class="n">in_use</span><span class="p">]</span> <span class="o">=</span> <span class="n">centered</span> <span class="o">/</span> <span class="n">spread</span>
     <span class="n">rows</span> <span class="o">=</span> <span class="n">_unit_rows</span><span class="p">(</span><span class="n">standardized</span><span class="p">)</span>
     <span class="n">chunk_size</span> <span class="o">=</span> <span class="mi">10_000</span>
     <span class="n">correlations</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
@@ -459,9 +467,15 @@
 <span class="sd">        correlation before and after; NaN where there are no pairs.</span>
 <span class="sd">    """</span>
     <span class="n">pairs</span> <span class="o">=</span> <span class="n">well_pairs</span><span class="p">(</span><span class="n">context</span><span class="p">,</span> <span class="n">seed</span><span class="p">)</span>
+    <span class="n">in_use</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">role</span> <span class="o">!=</span> <span class="s2">"empty"</span>
+    <span class="n">before_centered</span> <span class="o">=</span> <span class="n">center_within_groups</span><span class="p">(</span>
+        <span class="n">before</span><span class="p">[</span><span class="n">in_use</span><span class="p">][:,</span> <span class="n">usable</span><span class="p">],</span> <span class="n">context</span><span class="o">.</span><span class="n">plate</span><span class="p">[</span><span class="n">in_use</span><span class="p">]</span>
+    <span class="p">)</span>
+    <span class="n">spread</span> <span class="o">=</span> <span class="n">before_centered</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">spread</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">spread</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">spread</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
     <span class="n">similarity</span> <span class="o">=</span> <span class="p">{</span>
-        <span class="s2">"before"</span><span class="p">:</span> <span class="n">pair_similarity</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">usable</span><span class="p">,</span> <span class="n">pairs</span><span class="p">),</span>
-        <span class="s2">"after"</span><span class="p">:</span> <span class="n">pair_similarity</span><span class="p">(</span><span class="n">after</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">usable</span><span class="p">,</span> <span class="n">pairs</span><span class="p">),</span>
+        <span class="s2">"before"</span><span class="p">:</span> <span class="n">pair_similarity</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">usable</span><span class="p">,</span> <span class="n">pairs</span><span class="p">,</span> <span class="n">spread</span><span class="o">=</span><span class="n">spread</span><span class="p">),</span>
+        <span class="s2">"after"</span><span class="p">:</span> <span class="n">pair_similarity</span><span class="p">(</span><span class="n">after</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">usable</span><span class="p">,</span> <span class="n">pairs</span><span class="p">,</span> <span class="n">spread</span><span class="o">=</span><span class="n">spread</span><span class="p">),</span>
     <span class="p">}</span>
     <span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">PAIR_KINDS</span><span class="p">:</span>
@@ -492,7 +506,7 @@
         <div class="bottom-of-page">
           <div class="left-details">
             <div class="copyright">
-                Copyright &#169; 2026, Way Science
+                Copyright &#169; 2027, Way Science
             </div>
             Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
             
@@ -512,7 +526,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=9111e64d"></script>
+</div><script src="../../_static/documentation_options.js?v=444d1df8"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

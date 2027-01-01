@@ -515,7 +515,7 @@
     <span class="n">order_level</span> <span class="o">=</span> <span class="n">SIGNIFICANCE_LEVEL</span> <span class="o">/</span> <span class="n">n_order_tests</span>
     <span class="n">identifier_order</span><span class="p">[</span><span class="s2">"follows_identifier_order"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
         <span class="n">identifier_order</span><span class="p">[[</span><span class="s2">"p_row_by_row"</span><span class="p">,</span> <span class="s2">"p_column_by_column"</span><span class="p">]]</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-        <span class="o">&lt;</span> <span class="n">order_level</span>
+        <span class="o">&lt;=</span> <span class="n">order_level</span>
     <span class="p">)</span>
     <span class="n">limitations</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"control_well_differences"</span><span class="p">:</span> <span class="n">_records</span><span class="p">(</span><span class="n">control_differences</span><span class="p">),</span>
@@ -532,7 +532,7 @@
             <span class="n">platemaps</span><span class="p">,</span> <span class="n">columns</span><span class="o">.</span><span class="n">compound</span><span class="p">,</span> <span class="n">experiment_file</span><span class="o">.</span><span class="n">label_column</span>
         <span class="p">)</span>
         <span class="n">label_test</span> <span class="o">=</span> <span class="n">check_labels_against_position</span><span class="p">(</span><span class="n">design</span><span class="p">,</span> <span class="n">labels</span><span class="p">)</span>
-        <span class="n">label_test</span><span class="p">[</span><span class="s2">"follows_position"</span><span class="p">]</span> <span class="o">=</span> <span class="n">label_test</span><span class="p">[</span><span class="s2">"p_value"</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">SIGNIFICANCE_LEVEL</span> <span class="o">/</span> <span class="mi">2</span>
+        <span class="n">label_test</span><span class="p">[</span><span class="s2">"follows_position"</span><span class="p">]</span> <span class="o">=</span> <span class="n">label_test</span><span class="p">[</span><span class="s2">"p_value"</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">SIGNIFICANCE_LEVEL</span> <span class="o">/</span> <span class="mi">2</span>
         <span class="n">limitations</span><span class="p">[</span><span class="s2">"labels"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"label_column"</span><span class="p">:</span> <span class="n">experiment_file</span><span class="o">.</span><span class="n">label_column</span><span class="p">,</span>
             <span class="s2">"level_per_test"</span><span class="p">:</span> <span class="n">SIGNIFICANCE_LEVEL</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span>
@@ -674,7 +674,7 @@
         <div class="bottom-of-page">
           <div class="left-details">
             <div class="copyright">
-                Copyright &#169; 2026, Way Science
+                Copyright &#169; 2027, Way Science
             </div>
             Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
             
@@ -694,7 +694,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=9111e64d"></script>
+</div><script src="../../_static/documentation_options.js?v=444d1df8"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
