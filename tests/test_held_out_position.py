@@ -196,3 +196,26 @@ def test_within_kind_permutation_handles_heteroscedastic_kinds() -> None:
     evidence = held_out_map_test(profiles, 8, 4, n_permutations=99, seed=0)
     assert evidence.tested
     assert evidence.p_value > 0.05
+
+
+def test_degenerate_null_draws_are_zero_while_degenerate_observed_is_untested() -> None:
+    # Observed statistic is finite (0.0), while the first seeded shuffled draw
+    # produces constant held-out predictions (NaN -> 0.0) so the test stays tested.
+    profiles = CompoundProfiles(
+        np.array([[-1.0], [-1.0], [-1.0], [2.0], [2.0], [-1.0]]),
+        np.array([1, 0, 1, 2, 0, 1]),
+        np.array([0, 1, 1, 1, 2, 1]),
+        np.array([0, 0, 0, 1, 1, 1]),
+    )
+    evidence = held_out_map_test(profiles, 3, 3, n_permutations=19, seed=0)
+    assert evidence.tested
+    assert np.isfinite(evidence.statistic)
+
+    # Constant profiles in both layouts produce NaN observed -> untested.
+    constant = CompoundProfiles(
+        np.ones((6, 1)),
+        np.array([0, 1, 2, 0, 1, 2]),
+        np.array([0, 1, 2, 0, 1, 2]),
+        np.array([0, 0, 0, 1, 1, 1]),
+    )
+    assert not held_out_map_test(constant, 3, 3, n_permutations=19, seed=0).tested

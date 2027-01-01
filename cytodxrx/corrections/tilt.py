@@ -261,6 +261,20 @@ class TiltCorrection(Correction):
         )
         return self.fit_map(other_profiles, context), False
 
+    @staticmethod
+    def _scale_to_final(
+        amp_map: RowColumnMap,
+        tilt_map: RowColumnMap,
+        layout_profiles: CompoundProfiles,
+    ) -> float | None:
+        """Return ``<amp_map, tilt_map> / <tilt_map, tilt_map>``, or None if 0."""
+        map_values = amp_map.at(layout_profiles.rows, layout_profiles.columns)
+        final_values = tilt_map.at(layout_profiles.rows, layout_profiles.columns)
+        final_energy = float((final_values * final_values).sum())
+        if not final_energy > 0:
+            return None
+        return float((map_values * final_values).sum()) / final_energy
+
     def fit(self, values: np.ndarray, context: CorrectionContext) -> FittedCorrection:
         """Fit the map and the amplitude of every layout.
 
@@ -331,14 +345,10 @@ class TiltCorrection(Correction):
             if not (map_values * map_values).sum() > 0:
                 continue  # the map is 0 at every position of this layout
             # Convert the LOO-map amplitude and SE into the shared tilt_map's
-            # scale so shrinkage and final application use common map units.
-            final_values = tilt_map.at(layout_profiles.rows, layout_profiles.columns)
-            final_energy = float((final_values * final_values).sum())
-            scale_to_final = (
-                float((map_values * final_values).sum()) / final_energy
-                if final_energy > 0
-                else 1.0
-            )
+            # scale; skip layouts where the shared map has zero energy.
+            scale_to_final = self._scale_to_final(amp_map, tilt_map, layout_profiles)
+            if scale_to_final is None:
+                continue
             n_profiles = len(layout_profiles.values)
             # a resample that lands only where the map is 0 carries no amplitude
             # and is left out of the standard error

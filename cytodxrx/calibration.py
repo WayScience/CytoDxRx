@@ -277,14 +277,12 @@ def _null_groups(
                 plate_counts[plate] = plate_counts.get(plate, 0) + 1
             if any(len(controls[plate]) == 0 for plate in plate_counts):
                 continue
+            # Sample with replacement so finite control pools are not depleted
+            # when a compound has multiple replicates on one plate.
             wells = [
                 int(well)
                 for plate, count in plate_counts.items()
-                for well in rng.choice(
-                    controls[plate],
-                    size=count,
-                    replace=len(controls[plate]) <= count,
-                )
+                for well in rng.choice(controls[plate], size=count, replace=True)
             ]
             if len(set(wells)) >= MIN_REPLICATES:
                 groups.append(np.array(wells))

@@ -22,11 +22,11 @@ Full bibliographic details for every citation appear in [CITATION.cff](https://g
 
 $$
 m_{p,f} = \operatorname{median}_{w \in C_p} x_{w,f}, \qquad
-s_{p,f} = 1.4826 \cdot \operatorname{median}_{w \in C_p} \lvert r_{w,f} \rvert, \qquad
+s_{p,f} = 1.4826 \cdot \operatorname{median}_{w \in C_p^{\text{rep}}} \lvert r_{w,f} \rvert, \qquad
 z_{w,f} = \frac{x_{w,f} - m_{p,f}}{s_{p,f} + 10^{-18}}
 $$
 
-where $C_p$ are the control wells of plate $p$ and $r_{w,f} = x_{w,f} - \operatorname{median}_{v \in C_{p,u(w),k(w)}} x_{v,f}$ are control residuals centered within each `(control, kind)` stratum (so biological spread between distinct controls or cell kinds does not inflate the technical scale $s_{p,f}$). A shift fitted in scaled units is converted back by $\delta^{\text{original}}_{w,f} = \delta^{\text{scaled}}_{w,f} \cdot s_{p(w),f}$.
+where $C_p$ are all control wells of plate $p$, $C_p^{\text{rep}} \subseteq C_p$ are the control wells in replicated `(control, kind)` strata (strata with at least 2 wells; singleton strata have identically zero residuals and are excluded, giving $s_{p,f} = 0$ if none qualify), and $r_{w,f} = x_{w,f} - \operatorname{median}_{v \in C_{p,u(w),k(w)}} x_{v,f}$ are within-stratum control residuals so biological spread between distinct controls or cell kinds does not inflate the technical scale $s_{p,f}$. A shift fitted in scaled units is converted back by $\delta^{\text{original}}_{w,f} = \delta^{\text{scaled}}_{w,f} \cdot s_{p(w),f}$.
 
 A feature is included in plate-scaled corrections only if, on every plate, its raw control MAD is strictly positive ($s_{p,f} > 0$) and either $m_{p,f} = 0$ (preserving signed features like correlations or orientations) or $\lvert \text{MAD} / m_{p,f} \rvert > 10^{-3}$.
 
@@ -112,7 +112,7 @@ where $c(n) = 1.0$ for $n = 2$ (median equals mean) and $c(n) = \sqrt{\pi/2} \ap
 
 ## 3. Cell count
 
-**In plain English.** Cell density strongly shapes cell morphology (Snijder et al. 2009; Rezvani et al. 2022), and cell count alone can confound bioactivity benchmarks (Seal et al. 2026). However, in compound wells, low cell count is often a **biological** effect (cytotoxicity or growth inhibition). Therefore, CytoDxRx defaults to `cell_count_adjustment: none` (test and report only). When enabled, slopes are always learned **only from control wells** (within the same plate, column, control, and cell kind), with extreme control log-counts winsorized at $\pm 3$ robust SDs so a single near-empty control well cannot hijack the slope.
+**In plain English.** Cell density strongly shapes cell morphology (Snijder et al. 2009; Rezvani et al. 2022), and cell count alone can confound bioactivity benchmarks (Seal et al. 2026). However, in compound wells, low cell count is often a **biological** effect (cytotoxicity or growth inhibition). Therefore, CytoDxRx defaults to `cell_count_adjustment: none` (test and report only). When enabled, slopes are always learned **only from control wells** (within the same plate, column, control, and cell kind), using Huber-style leverage weights so a single near-empty control well cannot hijack the slope while preserving exact linear slopes on the original predictor scale.
 
 **Derivation.** In plate-scaled units, center log cell counts and features within each `(plate, column, control, kind)` group:
 
@@ -121,10 +121,10 @@ $$
 \tilde y_{w,f} = z_{w,f} - \bar z_{p(w),c(w),u(w),k(w),f}
 $$
 
-Clip $\tilde z_w$ to $\pm 3 \times 1.4826 \cdot \operatorname{median}(\lvert \tilde z \rvert)$ to form $\tilde z_w^{\text{fit}}$, and fit the per-feature slope through the origin:
+With threshold $\ell = 3 \times 1.4826 \cdot \operatorname{median}_w \lvert \tilde z_w \rvert$, assign bounded-influence weights $w_w = \min(1, \ell / \lvert \tilde z_w \rvert)$ (taking $w_w = 1$ when $\tilde z_w = 0$ or the MAD is $0$), and fit the weighted least-squares slope through the origin:
 
 $$
-\beta_f = \frac{\sum_{w \in C} \tilde z_w^{\text{fit}}\, \tilde y_{w,f}}{\sum_{w \in C} (\tilde z_w^{\text{fit}})^2}, \qquad
+\beta_f = \frac{\sum_{w \in C} w_w\, \tilde z_w\, \tilde y_{w,f}}{\sum_{w \in C} w_w\, \tilde z_w^2}, \qquad
 \delta_{w,f} = -\beta_f \, g_w
 $$
 
@@ -194,10 +194,18 @@ $$
 
 **Derivation.**
 
-- **`weighted_median_slope`** (default): Per feature, $b_f = \sum_i P_{i,f} T_{-L,i,f} / \sum_i T_{-L,i,f}^2$ with weight $e_f = \sum_i T_{-L,i,f}^2$; $a_L$ is the energy-weighted median of $b_f$ (averaging the two bracketing slopes if cumulative weight hits $0.5$ exactly).
-- **`least_squares`**: $a_L = \sum_{i,f} P_{i,f} T_{-L,i,f} / \sum_{i,f} T_{-L,i,f}^2$.
+- **`weighted_median_slope`** (default): Per feature, $b_f = \sum_i P_{i,f} T_{-L,i,f} / \sum_i T_{-L,i,f}^2$ with weight $e_f = \sum_i T_{-L,i,f}^2$; $a^{\text{LOO}}_L$ is the energy-weighted median of $b_f$ (averaging the two bracketing slopes if cumulative weight hits $0.5$ exactly).
+- **`least_squares`**: $a^{\text{LOO}}_L = \sum_{i,f} P_{i,f} T_{-L,i,f} / \sum_{i,f} T_{-L,i,f}^2$.
 
-Standard errors $\sigma_L$ are computed via $200$ bootstrap resamples of layout $L$'s profiles (`ddof=1`).
+Before shrinkage and application, each leave-one-layout-out amplitude and its 200 bootstrap draws are converted into the shared map $T$'s units by multiplying by:
+
+$$
+c_L = \frac{\langle T_{-L}, T \rangle}{\langle T, T \rangle}, \qquad
+a_L = c_L \, a^{\text{LOO}}_L, \qquad
+\sigma_L = \lvert c_L \rvert \, \sigma^{\text{LOO}}_L
+$$
+
+evaluated at layout $L$'s profile positions (layouts where $\langle T, T \rangle = 0$ have undefined scale conversion and are excluded from the shrinkage pool and left uncorrected). Standard errors $\sigma_L$ use `ddof=1` over the 200 bootstrap resamples.
 
 ```python
 >>> from cytodxrx.position_map import least_squares_slope, weighted_median_slope

@@ -3,13 +3,16 @@
 The number of cells in a well, a proxy for confluence, shifts many features.
 Control wells hold the same substance, so variation that follows their cell count
 inside a plate and column is technical.
-One slope per feature is fitted on that variation, in plate-scaled units:
+One bounded-influence slope per feature is fitted on that variation, in
+plate-scaled units:
 
-``slope = sum(z * y) / sum(z ** 2)``
+``slope = sum(w * z * y) / sum(w * z ** 2)``
 
 where ``z`` is the log cell count and ``y`` the feature of a control well, both
 centered within plate, column, control and kind of cells (wells of one kind,
-such as one donor, from the biology columns of the experiment file).
+such as one donor, from the biology columns of the experiment file), and
+``w = min(1, limit / |z|)`` with ``limit = 3 * 1.4826 * median(|z|)`` (or
+``w = 1`` when ``z = 0`` or the MAD is 0).
 
 **Which count is adjusted is a choice with flaws, so the default adjusts nothing.**
 A compound well's count is partly technical (plating, position) and partly the
