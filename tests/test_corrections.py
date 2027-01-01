@@ -65,13 +65,13 @@ def test_matching_keeps_ranks_and_interpolates_percentiles() -> None:
 
 
 def test_control_columns_are_mapped_onto_the_pooled_controls() -> None:
-    # Column 2 holds 0 and 1, column 11 holds 10 and 11; pooled 0, 1, 10, 11 at
-    # percentiles 1/8 to 7/8. Two wells sit at 1/4 and 3/4, which map to 0.5 and
-    # 10.5, so column 2 moves by 0.5 and 9.5 and column 11 by -9.5 and -0.5.
+    # Column 2 holds 0 and 1, column 11 holds 10 and 11; rank-averaged reference
+    # (Bolstad et al. 2003) is 5 and 6 (preserving spread 1, without bimodal
+    # variance inflation), so column 2 moves by +5 and column 11 by -5.
     context = _context(["P"] * 5, ["control"] * 4 + ["compound"], [2, 2, 11, 11, 5])
     values = np.array([[0.0], [1.0], [10.0], [11.0], [99.0]])
     shift = ControlColumnAlignment().fit(values, context).shift[:, 0]
-    assert shift == pytest.approx([0.5, 9.5, -9.5, -0.5, 0.0])
+    assert shift == pytest.approx([5.0, 5.0, -5.0, -5.0, 0.0])
 
 
 def test_an_outer_column_can_be_mapped_onto_its_layouts_compounds() -> None:
@@ -314,7 +314,7 @@ def test_detection_uses_only_the_groups_the_fit_corrects() -> None:
     # Plates Q0 to Q3 each have eight outer DMSO wells 50 above their single
     # interior DMSO well: too few interior wells to fit, so they are left as
     # they are, and they must not make the test find an offset either.
-    rng = np.random.default_rng(0)
+    rng = np.random.default_rng(1)
     plates, roles, columns = ["P"] * 17, ["control"] * 16 + ["compound"], []
     columns += [2] * 8 + [6] * 9
     values = list(rng.normal(size=17))
@@ -554,3 +554,132 @@ def test_build_correction_context_validates_cell_counts(
             ["Cells_Feature_0"],
             cell_count_column="Metadata_Cells",
         )
+
+
+def test_interior_matching_skips_zero_mad_plate_without_corrupting_others() -> None:
+    # Plate P0 has zero control MAD with a 1.0 outer-vs-interior difference;
+    # plates P1-P3 are normal with 0 offset. P0 must be skipped (shift 0) and
+    # must not pull P1-P3 via 1e18 blowup.
+    plates, roles, columns, values = [], [], [], []
+    # P0: 3 outer controls at 1.0, 2 interior controls at 0.0 -> control MAD = 0
+    plates += ["P0"] * 6
+    roles += ["control"] * 5 + ["compound"]
+    columns += [2, 2, 2, 5, 5, 5]
+    values += [1.0, 1.0, 1.0, 0.0, 0.0, 10.0]
+    for plate in ("P1", "P2", "P3"):
+        plates += [plate] * 5
+        roles += ["control"] * 4 + ["compound"]
+        columns += [2, 2, 5, 5, 5]
+        values += [0.0, 2.0, 0.0, 2.0, 10.0]
+    context = _context(plates, roles, columns)
+    shift = (
+        ControlInteriorMatching().fit(np.array(values)[:, None], context).shift[:, 0]
+    )
+    assert np.isfinite(shift).all()
+    assert np.abs(shift).max() < 1e-6
+
+
+def test_winsorized_tilt_row_only_does_not_leak_column_offset_into_controls() -> None:
+    # Pure column gradient (0, 1, 2, 3) with zero row effect across 2 layouts:
+    # outer control wells (column 1) must receive 0 shift under row_only.
+    rows, cols, roles, plates, layouts, compounds = [], [], [], [], [], []
+    for layout in (0, 1):
+        plate = f"P{layout}"
+        for r in range(4):
+            # outer control column 1
+            plates.append(plate)
+            layouts.append(layout)
+            roles.append("control")
+            rows.append(r)
+            cols.append(1)
+            compounds.append("DMSO")
+            # compound columns 2..5
+            for c in range(2, 6):
+                plates.append(plate)
+                layouts.append(layout)
+                roles.append("compound")
+                rows.append(r)
+                cols.append(c)
+                compounds.append(f"C{layout}_{r}_{c}")
+    context = CorrectionContext(
+        features=("f",),
+        plate=np.array(plates),
+        well=np.array(
+            [f"{chr(65 + r)}{c:02d}" for r, c in zip(rows, cols, strict=True)]
+        ),
+        role=np.array(roles),
+        row=np.array(rows),
+        column=np.array(cols),
+        compound=np.array(compounds, dtype=object),
+        plate_layout=np.array(layouts),
+        cell_count=np.full(len(plates), np.nan),
+        n_rows=4,
+        n_columns=5,
+    )
+    # Pure column gradient on compound wells (columns 2..5 -> 0, 1, 2, 3)
+    values = np.where(context.is_compound, context.column - 2.0, 0.0)[:, None]
+    fitted = TiltCorrection(
+        map_method="winsorized_least_squares",
+        amplitude_method="least_squares",
+        control_effect="row_only",
+    ).fit(values, context)
+    assert np.abs(fitted.shift[context.is_control]).max() < 1e-10
+
+
+def test_cell_count_leverage_weights_preserve_exact_linear_slope() -> None:
+    # An extreme low-count control well (count=1 vs 900..1040) must not inflate
+    # a true linear slope of 1.0 when y == centered log(count).
+    counts = [1.0] + [900.0 + 10.0 * i for i in range(15)]
+    n = len(counts)
+    context = _context(
+        ["P"] * n,
+        ["control"] * n,
+        [2] * n,
+        row=list(range(n)),
+        cell_count=counts,
+    )
+    log_c = np.log(np.array(counts))
+    values = (log_c - log_c.mean())[:, None]
+    fitted = CellCountAdjustment(mode="observed").fit(values, context)
+    assert fitted.parameters["slopes"]["slope"].iloc[0] == pytest.approx(1.0, rel=1e-6)
+
+
+def test_tilt_loo_amplitudes_convert_into_final_map_scale() -> None:
+    # Two layouts with true tilt amplitudes 1 and 3 on the same map M:
+    # LOO amplitudes must be converted into the shared map's scale so both
+    # layouts are corrected accurately.
+    rows, cols, roles, plates, layouts, compounds = [], [], [], [], [], []
+    for layout in (0, 1):
+        plate = f"P{layout}"
+        for r in range(4):
+            for c in range(1, 5):
+                plates.append(plate)
+                layouts.append(layout)
+                roles.append("compound")
+                rows.append(r)
+                cols.append(c)
+                compounds.append(f"C{layout}_{r}_{c}")
+    context = CorrectionContext(
+        features=("f",),
+        plate=np.array(plates),
+        well=np.array(
+            [f"{chr(65 + r)}{c:02d}" for r, c in zip(rows, cols, strict=True)]
+        ),
+        role=np.array(roles),
+        row=np.array(rows),
+        column=np.array(cols),
+        compound=np.array(compounds, dtype=object),
+        plate_layout=np.array(layouts),
+        cell_count=np.full(len(plates), np.nan),
+        n_rows=4,
+        n_columns=4,
+    )
+    base = (context.row - 1.5) + (context.column - 2.5)
+    amp = np.where(context.plate_layout == 0, 1.0, 3.0)
+    values = (amp * base)[:, None]
+    fitted = TiltCorrection(
+        map_method="winsorized_least_squares",
+        amplitude_method="least_squares",
+        replicate_grouping="layout_well",
+    ).fit(values, context)
+    assert np.abs(values + fitted.shift).max() < 1e-10

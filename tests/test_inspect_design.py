@@ -4,9 +4,12 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
+import cytodxrx.inspect_design as inspect_mod
 from cytodxrx.cli import main
+from cytodxrx.decision_rules import SIGNIFICANCE_LEVEL
 from cytodxrx.experiment_file import ExperimentFileError, read_experiment_file
 from cytodxrx.inspect_design import check_design_minimums, inspect_experiment
 from cytodxrx.plate import PlateFormat
@@ -215,3 +218,42 @@ def test_design_minimums_counts_interior_controls_per_layout() -> None:
     design.loc[~is_p0 & (design["Metadata_Column"] != 1), "Metadata_Role"] = "control"
     minimums = check_design_minimums(design)
     assert [e["interior_controls"] for e in minimums["interior_controls"]] == [0, 0]
+
+
+def test_inspection_thresholds_are_inclusive_at_equality(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exp_file = read_experiment_file(_write(tmp_path, CARDIAC_FILE))
+    order_level = SIGNIFICANCE_LEVEL / 2  # 1 layout -> 2 tests
+    label_level = SIGNIFICANCE_LEVEL / 2
+
+    def fake_order(design: object, plate_format: object) -> pd.DataFrame:
+        return pd.DataFrame(
+            [
+                {
+                    "Metadata_Plate_Layout": 0,
+                    "p_row_by_row": order_level,
+                    "p_column_by_column": 1.0,
+                }
+            ]
+        )
+
+    def fake_labels(design: object, labels: object) -> pd.DataFrame:
+        return pd.DataFrame(
+            [
+                {"axis": "row", "p_value": label_level},
+                {"axis": "column", "p_value": label_level + 1e-4},
+            ]
+        )
+
+    monkeypatch.setattr(
+        inspect_mod, "check_identifier_order_against_position", fake_order
+    )
+    monkeypatch.setattr(inspect_mod, "check_labels_against_position", fake_labels)
+    summary = inspect_experiment(exp_file)
+    assert summary["limitations"]["identifier_order"]["plate_layouts"][0][
+        "follows_identifier_order"
+    ]
+    label_tests = summary["limitations"]["labels"]["tests"]
+    assert label_tests[0]["follows_position"] is True
+    assert label_tests[1]["follows_position"] is False

@@ -42,12 +42,26 @@ def test_the_amplitude_of_a_doubled_map_is_two(slope) -> None:  # noqa: ANN001
 
 
 def test_shrinkage_by_hand() -> None:
-    # Others 1.0 and 2.0 with standard errors 0.1: variance 0.5, mean squared error
-    # 0.01, tau2 0.49, equal weights so the mean is 1.5. Own 3.0 with error 0.7:
-    # weight 0.49 / (0.49 + 0.49) = 0.5, so 1.5 + 0.5 * 1.5 = 2.25.
+    # DerSimonian-Laird random-effects shrinkage across all three units:
+    # a=1.0 (se=0.1), b=2.0 (se=0.1), c=3.0 (se=0.7) -> shrunk c = 2.4167.
     amplitudes = {"a": (1.0, 0.1), "b": (2.0, 0.1), "c": (3.0, 0.7)}
-    assert shrink_amplitude(amplitudes, "c") == pytest.approx(2.25)
+    assert shrink_amplitude(amplitudes, "c") == pytest.approx(2.4166667, rel=1e-5)
     assert shrink_amplitude({"a": (1.0, 0.1), "c": (3.0, 0.7)}, "c") == 3.0
+    assert (
+        shrink_amplitude({"a": (1.0, 0.0), "b": (1.0, 0.1), "c": (1.0, 0.1)}, "a")
+        == 1.0
+    )
+    # Near-zero positive SE alongside noisy units must not cancel C to zero.
+    stable = shrink_amplitude(
+        {"a": (1.0, 1e-10), "b": (2.0, 0.1), "c": (3.0, 0.1)}, "c"
+    )
+    assert stable == pytest.approx(2.992010596, rel=1e-5)
+
+
+def test_weighted_median_slope_is_scale_invariant_for_small_weights() -> None:
+    map_values = np.array([[-3.0, -1.0], [3.0, 1.0]]) * 1e-5
+    profiles = map_values * np.array([1.0, 9.0])
+    assert weighted_median_slope(profiles, map_values) == pytest.approx(1.0)
 
 
 estimates = st.tuples(st.floats(-5, 5), st.floats(0.01, 2))
@@ -59,9 +73,14 @@ def test_a_shrunk_amplitude_lies_between_its_own_and_the_shared_value(
     values: list[tuple[float, float]],
 ) -> None:
     amplitudes = dict(enumerate(values))
-    others = np.array([v for k, v in amplitudes.items() if k != 0])
-    tau2 = max(0.0, others[:, 0].var(ddof=1) - np.mean(others[:, 1] ** 2))
-    shared = np.average(others[:, 0], weights=1 / (others[:, 1] ** 2 + tau2))
+    arr = np.array(values, dtype=float)
+    w = 1.0 / (arr[:, 1] ** 2)
+    w_sum = float(w.sum())
+    fixed = float(np.sum(w * arr[:, 0]) / w_sum)
+    q = float(np.sum(w * (arr[:, 0] - fixed) ** 2))
+    c = w_sum - float(np.sum(w**2)) / w_sum
+    tau2 = max(0.0, (q - (len(arr) - 1)) / c) if c > 0 else 0.0
+    shared = float(np.average(arr[:, 0], weights=1.0 / (arr[:, 1] ** 2 + tau2)))
     own = amplitudes[0][0]
     shrunk = shrink_amplitude(amplitudes, 0)
     assert min(own, shared) - 1e-9 <= shrunk <= max(own, shared) + 1e-9

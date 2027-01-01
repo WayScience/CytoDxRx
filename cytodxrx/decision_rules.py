@@ -5,18 +5,19 @@ module, and the reports and the correction plan record the numbers they used.
 """
 
 SIGNIFICANCE_LEVEL = 0.01
-"""A test finds an effect when its p-value is below this level.
+"""A test finds an effect when its p-value is at or below this level.
 
 When one question is asked of several plate layouts, the level is divided by the
 number of tests (Bonferroni), so the chance of any false finding stays at or below
 it.
 """
 
-N_PERMUTATIONS = 199
-"""The number of shuffles in a permutation test.
+N_PERMUTATIONS = 999
+"""The number of shuffles in a permutation test (Marriott 1979; Jöckel 1986).
 
-With 199 shuffles the smallest possible p-value is 1 / 200 = 0.005, below
-`SIGNIFICANCE_LEVEL`.
+With 999 shuffles and Phipson & Smyth (2010) ``p = (1 + b) / (1 + B)``, the
+p-value resolution is 0.001, avoiding the severe Monte Carlo power loss of 199
+shuffles at ``alpha = 0.01``.
 """
 
 RANDOM_SEED = 0

@@ -25,7 +25,8 @@ def test_scale_is_the_median_and_scaled_mad_of_the_controls() -> None:
 
 
 def test_features_that_do_not_vary_on_every_plate_are_flagged() -> None:
-    # f0 varies on both plates; f1 is constant on plate Q; f2 has median 0 on P.
+    # f0 varies on both plates; f1 is constant on plate Q; f2 is a signed
+    # feature with median 0 and MAD 1 on plate P (must be kept).
     values = np.array(
         [
             [1.0, 1.0, -1.0],
@@ -40,8 +41,23 @@ def test_features_that_do_not_vary_on_every_plate_are_flagged() -> None:
     assert variant_features(values, plates, np.ones(6, dtype=bool)).tolist() == [
         True,
         False,
-        False,
+        True,
     ]
+
+
+def test_singleton_control_strata_do_not_force_mad_to_zero() -> None:
+    # 4 replicated DMSO wells (spread 1.4826) plus 5 singleton controls.
+    values = np.array(
+        [[0.0], [1.0], [2.0], [3.0], [10.0], [20.0], [30.0], [40.0], [50.0]]
+    )
+    plates = np.array(["P"] * 9)
+    is_control = np.ones(9, dtype=bool)
+    stratum = np.array(["DMSO"] * 4 + [f"S{i}" for i in range(5)])
+    assert variant_features(values, plates, is_control, stratum=stratum).tolist() == [
+        True
+    ]
+    scale = fit_plate_scale(values, plates, is_control, stratum=stratum)
+    assert float(scale.scale[0, 0]) == pytest.approx(1.4826)
 
 
 def test_a_plate_needs_three_controls() -> None:

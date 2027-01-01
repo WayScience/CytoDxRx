@@ -3,13 +3,16 @@
 The number of cells in a well, a proxy for confluence, shifts many features.
 Control wells hold the same substance, so variation that follows their cell count
 inside a plate and column is technical.
-One slope per feature is fitted on that variation, in plate-scaled units:
+One bounded-influence slope per feature is fitted on that variation, in
+plate-scaled units:
 
-``slope = sum(z * y) / sum(z ** 2)``
+``slope = sum(w * z * y) / sum(w * z ** 2)``
 
 where ``z`` is the log cell count and ``y`` the feature of a control well, both
 centered within plate, column, control and kind of cells (wells of one kind,
-such as one donor, from the biology columns of the experiment file).
+such as one donor, from the biology columns of the experiment file), and
+``w = min(1, limit / |z|)`` with ``limit = 3 * 1.4826 * median(|z|)`` (or
+``w = 1`` when ``z = 0`` or the MAD is 0).
 
 **Which count is adjusted is a choice with flaws, so the default adjusts nothing.**
 A compound well's count is partly technical (plating, position) and partly the
@@ -45,6 +48,7 @@ from cytodxrx.correction import (
 from cytodxrx.correction_registry import register_correction
 from cytodxrx.decision_rules import (
     CELL_COUNT_WINSOR_QUANTILES,
+    MAD_TO_STANDARD_DEVIATION,
     MIN_CONTROL_WELLS_PER_PLATE,
     N_PERMUTATIONS,
     RANDOM_SEED,
@@ -118,29 +122,52 @@ def _control_covariate(
     return counted_controls, centered_log_count
 
 
+def _control_leverage_weights(centered_log_count: np.ndarray) -> np.ndarray:
+    """Return bounded-influence (Huber-style) weights in ``(0, 1]`` for controls.
+
+    Down-weights extreme control log-count deviations beyond 3 robust SDs while
+    keeping both normal-equation terms on the original predictor scale, so a
+    true linear slope is preserved without inflation.
+    """
+    mad = float(np.median(np.abs(centered_log_count)))
+    if mad <= 0:
+        return np.ones_like(centered_log_count, dtype=float)
+    limit = 3.0 * MAD_TO_STANDARD_DEVIATION * mad
+    abs_x = np.abs(centered_log_count)
+    return np.where(abs_x > limit, limit / np.maximum(abs_x, limit), 1.0)
+
+
 def _observed_covariate(
     context: CorrectionContext,
     log_count: np.ndarray,
     counted_controls: np.ndarray,
     centered_log_count: np.ndarray,
 ) -> np.ndarray:
-    """Return each well's own log count, centered and clipped as pccma did.
+    """Return each well's own log count, centered and clipped.
 
     Compound wells are centered on the compound wells of their plate and kind
-    of cells, and clipped to that group's 5th to 95th percentiles. Control wells
-    are centered within plate, column, control and kind of cells, and clipped to
-    their plate's 5th to 95th percentiles. Wells without a count get 0.
+    of cells, clipped to that group's 5th to 95th percentiles, and bounded by
+    the control wells' observed centered log-count range so slopes fitted on
+    controls are not linearly extrapolated far outside control support.
+    Control wells are centered within plate, column, control and kind of cells,
+    and clipped to the 5th to 95th percentiles of their plate and kind.
+    Wells without a count get 0.
     """
     covariate = np.zeros(context.n_wells)
     counted_compounds = np.where(context.is_compound & np.isfinite(log_count))[0]
+    control_bound = float(np.max(np.abs(centered_log_count)))
     if len(counted_compounds):
         plates = context.within_kind(context.plate)[counted_compounds]
         plate_centered = center_within_groups(log_count[counted_compounds], plates)
-        covariate[counted_compounds] = clip_to_group_quantiles(
+        clipped = clip_to_group_quantiles(
             plate_centered, plates, CELL_COUNT_WINSOR_QUANTILES
         )
+        if control_bound > 0:
+            clipped = np.clip(clipped, -control_bound, control_bound)
+        covariate[counted_compounds] = clipped
+    control_plates = context.within_kind(context.plate)[counted_controls]
     covariate[counted_controls] = clip_to_group_quantiles(
-        centered_log_count, context.plate[counted_controls], CELL_COUNT_WINSOR_QUANTILES
+        centered_log_count, control_plates, CELL_COUNT_WINSOR_QUANTILES
     )
     return covariate
 
@@ -238,6 +265,13 @@ class CellCountAdjustment(Correction):
         ):
             return Evidence.untested("no cell counts of control wells to compare with")
         plate_column_kind = _control_groups(context, counted_controls)
+        plate_column_groups = list(
+            pd.Series(plate_column_kind).groupby(plate_column_kind).indices.values()
+        )
+        if len(counted_controls) - len(plate_column_groups) < 2:  # noqa: PLR2004
+            return Evidence.untested(
+                "not enough within-group control degrees of freedom to test cell count"
+            )
         centered_features = center_within_groups(
             values[counted_controls], plate_column_kind
         )
@@ -254,9 +288,6 @@ class CellCountAdjustment(Correction):
             covariance = log_counts @ centered_features
             return float(np.mean(covariance**2 / (count_energy * feature_energy)))
 
-        plate_column_groups = list(
-            pd.Series(plate_column_kind).groupby(plate_column_kind).indices.values()
-        )
         rng = np.random.default_rng(RANDOM_SEED)
         null = np.empty(N_PERMUTATIONS)
         for draw in range(N_PERMUTATIONS):
@@ -317,9 +348,11 @@ class CellCountAdjustment(Correction):
                 "and kind of cells"
             )
             raise ValueError(msg)
-        # least-squares slope through the origin, one per feature
-        slope = (centered_log_count[:, None] * centered_features).sum(axis=0) / (
-            centered_log_count**2
+        # bounded-influence weighted least-squares slope through the origin
+        weights = _control_leverage_weights(centered_log_count)
+        weighted_x = weights * centered_log_count
+        slope = (weighted_x[:, None] * centered_features).sum(axis=0) / (
+            weighted_x * centered_log_count
         ).sum()
 
         if self.mode == TECHNICAL:

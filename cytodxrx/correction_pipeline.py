@@ -41,7 +41,7 @@ def found(evidence: Evidence) -> bool:
         True when the artifact was tested and its p-value is below
         `cytodxrx.decision_rules.SIGNIFICANCE_LEVEL`.
     """
-    return evidence.tested and evidence.p_value < SIGNIFICANCE_LEVEL
+    return evidence.tested and evidence.p_value <= SIGNIFICANCE_LEVEL
 
 
 @dataclass
@@ -196,16 +196,19 @@ class _PlateScaledUnits:
         if self.scale is not None:
             return
         in_use = self.in_use
+        stratum = self.context.within_kind(self.context.compound)[in_use]
         varies = variant_features(
             current[np.ix_(in_use, self.finite_columns)],
             self.context.plate[in_use],
             self.context.is_control[in_use],
+            stratum=stratum,
         )
         self.columns = self.finite_columns[varies]
         self.scale = fit_plate_scale(
             current[np.ix_(in_use, self.columns)],
             self.context.plate[in_use],
             self.context.is_control[in_use],
+            stratum=stratum,
         )
 
     def to_scaled(self, current: np.ndarray) -> np.ndarray:

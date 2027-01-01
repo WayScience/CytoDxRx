@@ -120,6 +120,7 @@ def _statistic(
             *plate_size,
         )
         predicted = row_mean[rows[fold.held_out]] + column_mean[columns[fold.held_out]]
+        predicted = predicted - predicted.mean(axis=0)
         numerator += float((predicted * fold.observed).sum())
         predicted_energy += float((predicted**2).sum())
         observed_energy += float((fold.observed**2).sum())
@@ -203,7 +204,11 @@ def held_out_map_test(
         )
     plate_size = (n_rows, n_columns)
     observed = _statistic(profiles.rows, profiles.columns, folds, plate_size)
-    members_of = {layout: np.where(profiles.layouts == layout)[0] for layout in layouts}
+    # Shuffle within each (layout, kind) stratum so heteroscedastic cell kinds
+    # occupying different plate regions remain exchangeable under the null.
+    members_of = {
+        stratum: np.where(group == stratum)[0] for stratum in dict.fromkeys(group)
+    }
     rng = np.random.default_rng(seed)
     null = np.empty(n_permutations)
     for draw in range(n_permutations):
@@ -212,9 +217,12 @@ def held_out_map_test(
         order = np.arange(len(profiles.values))
         for members in members_of.values():
             order[members] = rng.permutation(members)
-        null[draw] = _statistic(
+        stat = _statistic(
             profiles.rows[order], profiles.columns[order], folds, plate_size
         )
+        # A shuffled draw whose held-out predictions are constant has 0
+        # correlation with the observed profiles (while NaN observed stays untested).
+        null[draw] = 0.0 if np.isnan(stat) else stat
     return permutation_evidence(
         observed,
         null,

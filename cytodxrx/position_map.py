@@ -107,7 +107,24 @@ def backfit_median_map(  # noqa: PLR0913, PLR0917 - a map needs its plate size
         without_rows = residual - row_level[rows]
         for k, members in column_groups:
             column_level[k] = np.median(without_rows[members], axis=0)
-    return RowColumnMap(row_level, column_level, np.zeros(profiles.shape[1]))
+    # Center present row and column levels separately (Tukey 1977 median polish
+    # identifiability), absorbing any constant into center so row_level alone
+    # carries no column offset.
+    present_rows = [k for k, _ in row_groups]
+    present_columns = [k for k, _ in column_groups]
+    row_shift = (
+        np.median(row_level[present_rows], axis=0)
+        if present_rows
+        else np.zeros(profiles.shape[1])
+    )
+    column_shift = (
+        np.median(column_level[present_columns], axis=0)
+        if present_columns
+        else np.zeros(profiles.shape[1])
+    )
+    row_level[present_rows] -= row_shift
+    column_level[present_columns] -= column_shift
+    return RowColumnMap(row_level, column_level, -(row_shift + column_shift))
 
 
 def winsorized_least_squares_map(
@@ -168,7 +185,14 @@ def winsorized_least_squares_map(
     column_level = np.zeros((n_columns, profiles.shape[1]))
     row_level[present_rows] = coef[: len(present_rows)]
     column_level[later_columns] = coef[len(present_rows) :]
-    return RowColumnMap(row_level, column_level, (design @ coef).mean(axis=0))
+    # Enforce sum-to-zero centering on present rows and present columns so
+    # row_level carries no reference-column offset when applied alone.
+    row_mean = row_level[present_rows].mean(axis=0)
+    column_mean = column_level[present_columns].mean(axis=0)
+    row_level[present_rows] -= row_mean
+    column_level[present_columns] -= column_mean
+    center = (design @ coef).mean(axis=0) - row_mean - column_mean
+    return RowColumnMap(row_level, column_level, center)
 
 
 def weighted_median_slope(profiles: np.ndarray, map_values: np.ndarray) -> float:
@@ -196,7 +220,11 @@ def weighted_median_slope(profiles: np.ndarray, map_values: np.ndarray) -> float
     weight = energy[usable]
     order = np.argsort(slope)
     cumulative = np.cumsum(weight[order])
-    return float(slope[order][np.searchsorted(cumulative, cumulative[-1] / 2)])
+    half = cumulative[-1] / 2
+    idx = int(np.searchsorted(cumulative, half))
+    if np.isclose(cumulative[idx], half, rtol=1e-12, atol=0.0) and idx + 1 < len(order):
+        return float((slope[order[idx]] + slope[order[idx + 1]]) / 2)
+    return float(slope[order[idx]])
 
 
 def least_squares_slope(profiles: np.ndarray, map_values: np.ndarray) -> float:
@@ -210,9 +238,12 @@ def least_squares_slope(profiles: np.ndarray, map_values: np.ndarray) -> float:
     Returns
     -------
     float
-        ``sum(profiles * map) / sum(map ** 2)``.
+        ``sum(profiles * map) / sum(map ** 2)``, or ``0.0`` if the map is 0.
     """
-    return float((profiles * map_values).sum() / (map_values * map_values).sum())
+    denom = float((map_values * map_values).sum())
+    if denom == 0.0:
+        return 0.0
+    return float((profiles * map_values).sum() / denom)
 
 
 _Key = TypeVar("_Key", bound=Hashable)
@@ -221,40 +252,66 @@ _Key = TypeVar("_Key", bound=Hashable)
 def shrink_amplitude(
     amplitudes: Mapping[_Key, tuple[float, float]], target: _Key
 ) -> float:
-    """Shrink one layout's amplitude toward the other layouts (empirical Bayes).
+    r"""Shrink one unit's estimate toward the pooled mean (empirical Bayes).
 
-    Let ``a`` and ``se`` be the amplitudes and standard errors of the other layouts.
-    ``tau2 = max(0, var(a) - mean(se ** 2))`` is the layout-to-layout variance left
-    after sampling error, ``mean`` is the average of ``a`` weighted by
-    ``1 / (se ** 2 + tau2)``, and the result is ``mean + w * (own - mean)`` with
-    ``w = tau2 / (tau2 + own_se ** 2)``, between 0 and 1.
-    With fewer than two other layouts the own amplitude is returned.
+    Uses the DerSimonian & Laird (1986) random-effects moment estimator for the
+    between-unit variance ``tau2`` across all ``K`` units (Viechtbauer 2005):
+
+    .. math::
+
+        w_i = \frac{1}{\sigma_i^2}, \quad
+        \bar a_w = \frac{\sum w_i a_i}{\sum w_i}, \quad
+        Q = \sum w_i (a_i - \bar a_w)^2, \quad
+        \tau^2 = \max\!\left(
+            0, \frac{Q - (K - 1)}{\sum w_i - \sum w_i^2 / \sum w_i}
+        \right)
+
+    Then ``mu`` is the inverse-variance mean with weights ``1 / (sigma_i^2 + tau2)``,
+    and the empirical Bayes posterior mean is
+    ``mu + (tau2 / (tau2 + own_se^2)) * (own - mu)`` (Morris 1983).
+    With fewer than three units total, or when ``own_se == 0``, the unit's own
+    estimate is returned unchanged.
 
     Parameters
     ----------
-    amplitudes : dict
-        Each layout's amplitude and standard error.
+    amplitudes : mapping
+        Each unit's estimate and standard error.
     target : hashable
-        The layout to shrink.
+        The unit to shrink.
 
     Returns
     -------
     float
-        The shrunk amplitude.
+        The shrunk estimate, always between ``own`` and the pooled mean ``mu``.
     """
-    others = [value for key, value in amplitudes.items() if key != target]
     own, own_se = amplitudes[target]
-    if len(others) < 2:  # noqa: PLR2004 - a variance needs two layouts
+    if len(amplitudes) < 3 or own_se == 0:  # noqa: PLR2004 - variance needs >= 3 units
         return float(own)
-    values = np.array([value[0] for value in others])
-    errors = np.array([value[1] for value in others])
-    tau2 = max(0.0, values.var(ddof=1) - np.mean(errors**2))
-    variances = errors**2 + tau2
-    if np.all(variances > 0):
-        mean = np.average(values, weights=1 / variances)
+    values = np.array([value[0] for value in amplitudes.values()], dtype=float)
+    errors = np.array([value[1] for value in amplitudes.values()], dtype=float)
+    variances_within = errors**2
+    if np.all(variances_within > 0):
+        weights = 1.0 / variances_within
+        w_max = float(weights.max())
+        scaled = weights / w_max
+        s_sum = float(scaled.sum())
+        fixed_mean = float(np.sum(scaled * values) / s_sum)
+        q_stat = float(np.sum(weights * (values - fixed_mean) ** 2))
+        # Numerically stable form of C = sum(w) - sum(w^2) / sum(w):
+        # avoids catastrophic cancellation when one weight dominates.
+        other_sums = np.array(
+            [float(np.sum(np.delete(scaled, i))) for i in range(len(scaled))]
+        )
+        c_denom = w_max * float(np.sum(scaled * other_sums)) / s_sum
+        tau2 = max(0.0, (q_stat - (len(values) - 1)) / c_denom) if c_denom > 0 else 0.0
     else:
-        mean = float(np.mean(values[variances == 0]))
-    weight = tau2 / (tau2 + own_se**2) if tau2 + own_se**2 > 0 else 0.0
+        tau2 = max(0.0, float(values.var(ddof=1)) - float(np.mean(variances_within)))
+    total_variances = variances_within + tau2
+    if np.all(total_variances > 0):
+        mean = float(np.average(values, weights=1.0 / total_variances))
+    else:
+        mean = float(np.mean(values[total_variances == 0]))
+    weight = tau2 / (tau2 + own_se**2)
     return float(mean + weight * (own - mean))
 
 
