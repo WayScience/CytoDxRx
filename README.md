@@ -149,7 +149,7 @@ Then run `cytodxrx inspect experiment.yaml`, `cytodxrx discover experiment.yaml`
 
 Full documentation: [wayscience.github.io/CytoDxRx](https://wayscience.github.io/CytoDxRx/)
 
-- [Examples](docs/examples.md) — [96-well walkthrough](docs/examples/simulated_96_well.ipynb), [384-well walkthrough](docs/examples/simulated_384_well.ipynb), [PCCMA neuroblastoma case study](docs/examples/pccma_neuroblastoma.ipynb), and [cardiac validation plates](docs/examples/validation_plates.ipynb)
+- [Examples](docs/examples.md) — [96-well walkthrough](docs/examples/simulated_96_well.ipynb), [384-well walkthrough](docs/examples/simulated_384_well.ipynb), [CPJUMP1 public pilot](docs/examples/cpjump1_a549.ipynb), [PCCMA neuroblastoma](docs/examples/pccma_neuroblastoma.ipynb), and [cardiac validation plates](docs/examples/validation_plates.ipynb)
 - [Inputs & experiment file](docs/inputs.md) — file formats, platemap roles, and `biology_columns`
 - [Command line reference](docs/cli.md) — subcommands, `--include`/`--exclude`, and provenance files
 - [Corrections](docs/corrections.md) & [Statistics](docs/statistics.md) — methods, formulas, and worked examples

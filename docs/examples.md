@@ -7,6 +7,7 @@ End-to-end walkthroughs covering 96-well plates, 384-well plates, and real-world
 
 examples/simulated_96_well
 examples/simulated_384_well
+examples/cpjump1_a549
 examples/pccma_neuroblastoma
 examples/validation_plates
 ```
