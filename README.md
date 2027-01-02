@@ -54,7 +54,13 @@ See [docs/statistics.md](docs/statistics.md) for full derivations and citations,
 
 ## Install
 
-Requires Python 3.11–3.14 and [uv](https://docs.astral.sh/uv/):
+Requires Python 3.11–3.14:
+
+```bash
+pip install cytodxrx
+```
+
+Or install from source with [uv](https://docs.astral.sh/uv/) for development:
 
 ```bash
 git clone https://github.com/WayScience/CytoDxRx
@@ -64,10 +70,12 @@ uv sync
 
 ## Quickstart
 
+If you installed from a source checkout with `uv`, prefix the `python` and `cytodxrx` commands below with `uv run`.
+
 Simulate an eight-plate 96-well screen (four layouts, two replicate plates each, DMSO controls in columns 2 and 11, compounds in columns 3–10, and a planted row-plus-column tilt):
 
 ```bash
-uv run python -c '
+python -c '
 from cytodxrx.simulation import PlantedArtifacts, write_simulated_experiment
 print(write_simulated_experiment("demo", PlantedArtifacts(tilt=0.5)))
 '
@@ -77,10 +85,10 @@ Run the four steps from the CLI:
 
 ```bash
 # 1. Inspect the plate design (platemaps only)
-uv run cytodxrx inspect demo/experiment.yaml
+cytodxrx inspect demo/experiment.yaml
 
 # 2. Discover artifacts (writes demo/out/<run_id>/)
-uv run cytodxrx discover demo/experiment.yaml --output-dir demo/out
+cytodxrx discover demo/experiment.yaml --output-dir demo/out
 
 # 3. Review demo/out/<run_id>/report.html, then edit correction_plan.yaml:
 #    change "status: proposed" -> "status: approved" (and set
@@ -88,8 +96,8 @@ uv run cytodxrx discover demo/experiment.yaml --output-dir demo/out
 plan=$(ls demo/out/*/correction_plan.yaml | tail -n 1)
 
 # 4. Apply approved shifts to well-level or single-cell profiles
-uv run cytodxrx apply "$plan" demo/profiles.parquet --output demo/corrected.parquet
-uv run cytodxrx apply "$plan" cells.parquet --output cells_corrected.parquet
+cytodxrx apply "$plan" demo/profiles.parquet --output demo/corrected.parquet
+cytodxrx apply "$plan" cells.parquet --output cells_corrected.parquet
 ```
 
 ### From Python

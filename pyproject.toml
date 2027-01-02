@@ -6,6 +6,15 @@ requires = [ "setuptools>=77", "setuptools-scm>=8" ]
 name = "cytodxrx"
 description = "Diagnose and correct technical artifacts in image-based profiles."
 readme = "README.md"
+keywords = [
+  "bioinformatics",
+  "cell-painting",
+  "cytomining",
+  "high-throughput-screening",
+  "image-based-profiling",
+  "morphology",
+  "quality-control",
+]
 license = "BSD-3-Clause"
 license-files = [ "LICENSE" ]
 authors = [
@@ -13,11 +22,15 @@ authors = [
 ]
 requires-python = ">=3.11,<3.15"
 classifiers = [
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+  "Typing :: Typed",
 ]
 dynamic = [ "version" ]
 dependencies = [
@@ -36,6 +49,10 @@ dependencies = [
   # used for statistical tests
   "scipy>=1.11",
 ]
+urls.Documentation = "https://wayscience.github.io/CytoDxRx/"
+urls.Homepage = "https://github.com/WayScience/CytoDxRx"
+urls.Issues = "https://github.com/WayScience/CytoDxRx/issues"
+urls.Repository = "https://github.com/WayScience/CytoDxRx"
 scripts.cytodxrx = "cytodxrx.cli:main"
 
 [dependency-groups]
@@ -66,6 +83,7 @@ docs = [
 
 [tool.setuptools]
 packages.find.include = [ "cytodxrx*" ]
+package-data.cytodxrx = [ "py.typed" ]
 
 # set dynamic versioning capabilities for project based on git
 [tool.setuptools_scm]
