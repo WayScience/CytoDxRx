@@ -40,6 +40,7 @@ from cytodxrx.simulation import (
 
 STATIC_DIR = Path(__file__).parent / "_static"
 OUTPUT = STATIC_DIR / "overview.gif"
+SLIDES_DIR = STATIC_DIR / "overview_slides"
 ICON_PATH = STATIC_DIR / "cytodxrx_icon.png"
 STEPS = ["problem", "inspect", "discover", "review", "apply"]
 N_ROWS, N_COLUMNS = 16, 24
@@ -48,9 +49,11 @@ PLATE_KEY = ["Metadata_Plate", "Metadata_Well"]
 # Colors: diverging map for profile values, warm CytoDxRx brown accent, role palette.
 DIVERGING = "RdBu_r"
 ACCENT = "#8D5B3B"
+ACCENT_SOFT = "#c99f7e"
 ACCENT_DARK = "#5e361e"
 SLATE = "#505060"
 MUTED = "#686878"
+DOT_IDLE = "#c9ccd4"
 EMPTY_WELL = "#e8eaee"
 CODE_BG = "#eef0f5"
 CODE_EDGE = "#c2c7d4"
@@ -58,11 +61,15 @@ BOX_BG = "#faf3eb"
 BOX_EDGE = "#b07c56"
 ROLE_COLORS = {"empty": EMPTY_WELL, "control": "#e6b873", "compound": "#505060"}
 
-# Milliseconds each frame stays on screen (generous reading time).
-HOLD = {"problem": 5500, "inspect": 7500, "discover": 7000, "review": 6500}
-APPLY_TRANSITION_FRAMES = 10
-APPLY_TRANSITION_MS = 140
-APPLY_HOLD_MS = 6500
+# Hold durations split across 5 advancer phases (dots light up before transitioning).
+HOLD = {"problem": 5200, "inspect": 6800, "discover": 6400, "review": 6000}
+PHASE_WEIGHTS = (0.28, 0.22, 0.20, 0.18, 0.12)
+ARROW_HEAD_PHASE = 4
+CROSSFADE_FRAMES = 6
+CROSSFADE_MS = 65
+APPLY_TRANSITION_FRAMES = 12
+APPLY_TRANSITION_MS = 65
+APPLY_HOLD_MS = 6000
 
 
 def run_384_example(folder: Path) -> dict:
@@ -209,8 +216,93 @@ def draw_cytomining_footer(fig: plt.Figure) -> None:
             x += arrow.get_window_extent(renderer).width / fig.bbox.width + 0.012
 
 
-def new_frame(active_step: str) -> tuple[plt.Figure, plt.Axes, plt.Axes]:
-    """A blank frame: large stethoscope logo + title, 5 step chips, 2 panels, footer."""
+def draw_dotted_advancer(
+    fig: plt.Figure,
+    active_step: str,
+    arrow_phase: int = 0,
+) -> None:
+    """Draw the 5 step chips joined by dotted-arrow advancers in the header.
+
+    ``arrow_phase`` (0..4) progressively illuminates the three dots and
+    arrowhead after ``active_step`` so viewers clearly see the upcoming step
+    transition.
+    """
+    renderer = fig.canvas.get_renderer()
+    active_idx = STEPS.index(active_step)
+
+    # Measure chip widths first so the strip aligns flush to the right margin.
+    chip_x = 0.445
+    y_chip = 0.915
+    conn_w = 0.029  # space reserved for three dots + arrowhead between chips
+    gap_pad = 0.008
+
+    overlay = fig.add_axes((0.0, 0.0, 1.0, 1.0), zorder=5)
+    overlay.set_xlim(0.0, 1.0)
+    overlay.set_ylim(0.0, 1.0)
+    overlay.patch.set_alpha(0.0)
+    overlay.axis("off")
+
+    for k, step in enumerate(STEPS):
+        is_active = k == active_idx
+        is_done = k < active_idx
+        fc = ACCENT if is_active else ("#f6ede4" if is_done else "white")
+        ec = ACCENT if is_active else (ACCENT_SOFT if is_done else "#cccccc")
+        tc = "white" if is_active else (ACCENT_DARK if is_done else MUTED)
+        chip = fig.text(
+            chip_x,
+            y_chip,
+            f"{k} {step}",
+            fontsize=8.2,
+            weight="bold" if is_active else "normal",
+            color=tc,
+            va="center",
+            bbox={"boxstyle": "round,pad=0.23", "facecolor": fc, "edgecolor": ec},
+        )
+        bbox = chip.get_window_extent(renderer)
+        w = bbox.width / fig.bbox.width
+        y_mid = (bbox.y0 + bbox.y1) / (2.0 * fig.bbox.height)
+        chip_x += w + gap_pad
+
+        if k < len(STEPS) - 1:
+            # Draw 3 evenly spaced dots + small right-pointing arrowhead.
+            xs = [chip_x + conn_w * frac for frac in (0.12, 0.36, 0.60)]
+            for dot_i, dx in enumerate(xs):
+                if k < active_idx:
+                    color = ACCENT_SOFT
+                    size = 13.0
+                elif k == active_idx and arrow_phase > dot_i:
+                    color = ACCENT
+                    size = 18.0
+                else:
+                    color = DOT_IDLE
+                    size = 12.0
+                overlay.scatter([dx], [y_mid], s=size, color=color, edgecolors="none")
+
+            arrow_x = chip_x + conn_w * 0.88
+            if k < active_idx:
+                arr_color = ACCENT_SOFT
+                arr_size = 24.0
+            elif k == active_idx and arrow_phase >= ARROW_HEAD_PHASE:
+                arr_color = ACCENT
+                arr_size = 34.0
+            else:
+                arr_color = DOT_IDLE
+                arr_size = 22.0
+            overlay.scatter(
+                [arrow_x],
+                [y_mid],
+                s=arr_size,
+                marker=">",
+                color=arr_color,
+                edgecolors="none",
+            )
+            chip_x += conn_w + gap_pad
+
+
+def new_frame(
+    active_step: str, arrow_phase: int = 0
+) -> tuple[plt.Figure, plt.Axes, plt.Axes]:
+    """A blank frame: logo, dotted-arrow advancer, 2 panels, and cytomining footer."""
     fig = plt.figure(figsize=(8.9, 5.05), dpi=110)
     renderer = fig.canvas.get_renderer()
 
@@ -229,27 +321,11 @@ def new_frame(active_step: str) -> tuple[plt.Figure, plt.Axes, plt.Axes]:
         0.128,
         0.855,
         "diagnose & correct plate artifacts (96- & 384-well)",
-        fontsize=9.1,
+        fontsize=8.8,
         color=MUTED,
     )
 
-    x = 0.505
-    for k, step in enumerate(STEPS):
-        is_active = step == active_step
-        chip = fig.text(
-            x,
-            0.915,
-            f"{k} {step}",
-            fontsize=9.1,
-            weight="bold" if is_active else "normal",
-            color="white" if is_active else MUTED,
-            bbox={
-                "boxstyle": "round,pad=0.26",
-                "facecolor": ACCENT if is_active else "white",
-                "edgecolor": ACCENT if is_active else "#cccccc",
-            },
-        )
-        x += chip.get_window_extent(renderer).width / fig.bbox.width + 0.017
+    draw_dotted_advancer(fig, active_step, arrow_phase=arrow_phase)
 
     plate_axes = fig.add_axes((0.045, 0.125, 0.505, 0.63))
     text_axes = fig.add_axes((0.57, 0.125, 0.41, 0.645))
@@ -421,8 +497,50 @@ def p_value_row(entries: list, artifact: str, label: str) -> tuple[str, str]:
     return (f"{label}: ", f"p={entry.evidence['p_value']:<6.3g} {verdict}")
 
 
-def draw_frames(run: dict) -> list[tuple[Image.Image, int]]:
-    """Every frame of the animation, with how long it stays on screen."""
+def ease_in_out(t: float) -> float:
+    """Smooth cosine ease-in-out mapping [0, 1] -> [0, 1]."""
+    return 0.5 - 0.5 * float(np.cos(np.pi * t))
+
+
+def crossfade_frames(
+    start: Image.Image,
+    end: Image.Image,
+    n_frames: int = CROSSFADE_FRAMES,
+    frame_ms: int = CROSSFADE_MS,
+) -> list[tuple[Image.Image, int]]:
+    """Generate smooth ease-in-out crossfade frames between two images."""
+    return [
+        (Image.blend(start, end, ease_in_out(i / (n_frames + 1))), frame_ms)
+        for i in range(1, n_frames + 1)
+    ]
+
+
+def hold_with_advancer(
+    render_step: object,
+    total_ms: int,
+) -> list[tuple[Image.Image, int]]:
+    """Split a step's hold across 5 dotted-arrow advancer phases."""
+    # render_step is a Callable[[int], Image.Image]
+    return [
+        (render_step(phase), max(100, round(total_ms * weight)))  # type: ignore[operator]
+        for phase, weight in enumerate(PHASE_WEIGHTS)
+    ]
+
+
+def stitch_with_crossfades(
+    sequences: list[list[tuple[Image.Image, int]]],
+) -> list[tuple[Image.Image, int]]:
+    """Join step frame sequences with smooth ease-in-out crossfades (including loop)."""
+    frames: list[tuple[Image.Image, int]] = []
+    for idx, seq in enumerate(sequences):
+        frames.extend(seq)
+        next_seq = sequences[(idx + 1) % len(sequences)]
+        frames.extend(crossfade_frames(seq[-1][0], next_seq[0][0]))
+    return frames
+
+
+def draw_frames(run: dict) -> tuple[list[tuple[Image.Image, int]], list[Image.Image]]:
+    """Build all GIF frames (with durations) plus the 5 static carousel slides."""
     feature = strongest_position_feature(run["before"], run["features"])
     before = position_view(run["before"][feature], run["before"], feature)
     after = position_view(run["after"][feature], run["before"], feature)
@@ -440,170 +558,176 @@ def draw_frames(run: dict) -> list[tuple[Image.Image, int]]:
     rep = run["replicates"].set_index("pairs")
     pos_before = float(rep.loc["other compounds at the same position", "median before"])
     pos_after = float(rep.loc["other compounds at the same position", "median after"])
-    frames = []
 
-    fig, plate, text = new_frame("problem")
-    draw_values(plate, before, f"384-well plate: {feature} (median of 8 plates)", limit)
-    write_panel(
-        text,
-        "The problem",
-        [
-            (
-                "A well's profile reflects plate position\n"
-                "and confluence, not only its perturbation.",
-                "",
-            ),
-            (
-                "Works on 96- & 384-well plates, whether\n"
-                "controls sit on edges or randomly inside.",
-                "muted",
-            ),
-            (
+    def render_problem(phase: int = 0) -> Image.Image:
+        fig, plate, text = new_frame("problem", arrow_phase=phase)
+        draw_values(
+            plate, before, f"384-well plate: {feature} (median of 8 plates)", limit
+        )
+        write_panel(
+            text,
+            "The problem",
+            [
                 (
-                    "experiment.yaml",
-                    [
-                        ("plate_format: ", "384  # or 96"),
-                        ("profiles: ", "profiles/*.parquet"),
-                        ("exclude_features: ", "['*_Location_*']"),
-                    ],
+                    "A well's profile reflects plate position\n"
+                    "and confluence, not only its perturbation.",
+                    "",
                 ),
-                "kvbox",
-            ),
-        ],
-    )
-    frames.append((to_image(fig), HOLD["problem"]))
+                (
+                    "Works on 96- & 384-well plates, whether\n"
+                    "controls sit on edges or randomly inside.",
+                    "muted",
+                ),
+                (
+                    (
+                        "experiment.yaml",
+                        [
+                            ("plate_format: ", "384  # or 96"),
+                            ("profiles: ", "profiles/*.parquet"),
+                            ("exclude_features: ", "['*_Location_*']"),
+                        ],
+                    ),
+                    "kvbox",
+                ),
+            ],
+        )
+        return to_image(fig)
 
-    fig, plate, text = new_frame("inspect")
-    draw_plate(
-        plate,
-        role_grid(run["platemap"]),
-        "384-well platemap (gold = DMSO, gray = empty border)",
-        cmap=ListedColormap(list(ROLE_COLORS.values())),
-        vmin=0,
-        vmax=2,
-    )
-    for column in (1, 22):
+    def render_inspect(phase: int = 0) -> Image.Image:
+        fig, plate, text = new_frame("inspect", arrow_phase=phase)
+        draw_plate(
+            plate,
+            role_grid(run["platemap"]),
+            "384-well platemap (gold = DMSO, gray = empty border)",
+            cmap=ListedColormap(list(ROLE_COLORS.values())),
+            vmin=0,
+            vmax=2,
+        )
+        for column in (1, 22):
+            plate.text(
+                column,
+                7.5,
+                "DMSO",
+                rotation=90,
+                ha="center",
+                va="center",
+                fontsize=7.3,
+                weight="bold",
+                color="#333333",
+            )
         plate.text(
-            column,
+            11.5,
             7.5,
-            "DMSO",
-            rotation=90,
+            "264 compounds +\n16 random interior DMSO\n(4 plate layouts)",
             ha="center",
             va="center",
-            fontsize=7.3,
+            fontsize=9.2,
+            color="white",
             weight="bold",
-            color="#333333",
+            bbox={"boxstyle": "round,pad=0.3", "facecolor": "#505060", "alpha": 0.8},
         )
-    plate.text(
-        11.5,
-        7.5,
-        "264 compounds +\n16 random interior DMSO\n(4 plate layouts)",
-        ha="center",
-        va="center",
-        fontsize=9.2,
-        color="white",
-        weight="bold",
-        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#505060", "alpha": 0.8},
-    )
-    write_panel(
-        text,
-        "Inspect design separability",
-        [
-            ("$ cytodxrx inspect experiment.yaml", "cmd"),
-            ("Reads platemaps only (before feature values):", ""),
-            (
+        write_panel(
+            text,
+            "Inspect design separability",
+            [
+                ("$ cytodxrx inspect experiment.yaml", "cmd"),
+                ("Reads platemaps only (before feature values):", ""),
                 (
-                    "identifiability grades",
-                    [
-                        ("control_column: ", grades["control_column_offset"]),
-                        ("control_interior: ", grades["control_interior_offset"]),
-                        ("tilt: ", grades["tilt"]),
-                    ],
+                    (
+                        "identifiability grades",
+                        [
+                            ("control_column: ", grades["control_column_offset"]),
+                            ("control_interior: ", grades["control_interior_offset"]),
+                            ("tilt: ", grades["tilt"]),
+                        ],
+                    ),
+                    "kvbox",
                 ),
-                "kvbox",
-            ),
-            (
-                "Random interior DMSO unlocks\ncontrol_interior by design.",
-                "bold",
-            ),
-        ],
-    )
-    frames.append((to_image(fig), HOLD["inspect"]))
-
-    fig, plate, text = new_frame("discover")
-    draw_values(plate, removed, "fitted per-well shift (removed)", limit)
-    write_panel(
-        text,
-        "Discover & fit sequentially",
-        [
-            ("$ cytodxrx discover experiment.yaml", "cmd"),
-            ("B=999 permutation tests in MAD-scaled units:", ""),
-            (
                 (
-                    "permutation test results",
-                    [
-                        p_value_row(
-                            run["entries"], "control_column_offset", "control_col"
-                        ),
-                        p_value_row(
-                            run["entries"], "control_interior_offset", "control_int"
-                        ),
-                        p_value_row(run["entries"], "tilt", "tilt"),
-                        p_value_row(run["entries"], "cell_count", "cell_count"),
-                    ],
+                    "Random interior DMSO unlocks\ncontrol_interior by design.",
+                    "bold",
                 ),
-                "kvbox",
-            ),
-            ("Writes report.html, plan YAML & shift tables.", "muted"),
-        ],
-    )
-    frames.append((to_image(fig), HOLD["discover"]))
+            ],
+        )
+        return to_image(fig)
 
-    fig, plate, text = new_frame("review")
-    plate.set_xlim(-0.02, 1.02)
-    plate.set_ylim(0, 1)
-    plate.axis("off")
-    draw_keyval_box(
-        plate,
-        0.98,
-        "correction_plan.yaml",
-        [
-            ("- technical_artifact: ", "control_column_offset"),
-            ("  status: ", "approved"),
-            ("- technical_artifact: ", "control_interior_offset"),
-            ("  status: ", "approved"),
-            ("- technical_artifact: ", "tilt"),
-            ("  identifiability: ", "under_assumption"),
-            ("  acknowledged_assumptions: ", "true"),
-            ("  status: ", "approved"),
-            ("- technical_artifact: ", "cell_count"),
-            ("  status: ", "rejected"),
-        ],
-        fontsize=8.6,
-    )
-    write_panel(
-        text,
-        "Human review gate",
-        [
-            ("Inspect report.html (plate heatmaps, p-values,", ""),
-            ("replicates), then edit correction_plan.yaml:", ""),
-            ("gap", "gap"),
-            ("• Approve desired entries", ""),
-            ("• Acknowledge any under_assumption", ""),
-            ("• not_identifiable entries are blocked", "muted"),
-            ("gap", "gap"),
-            ("Nothing is applied without approval.", "bold"),
-        ],
-    )
-    frames.append((to_image(fig), HOLD["review"]))
+    def render_discover(phase: int = 0) -> Image.Image:
+        fig, plate, text = new_frame("discover", arrow_phase=phase)
+        draw_values(plate, removed, "fitted per-well shift (removed)", limit)
+        write_panel(
+            text,
+            "Discover & fit sequentially",
+            [
+                ("$ cytodxrx discover experiment.yaml", "cmd"),
+                ("B=999 permutation tests in MAD-scaled units:", ""),
+                (
+                    (
+                        "permutation test results",
+                        [
+                            p_value_row(
+                                run["entries"], "control_column_offset", "control_col"
+                            ),
+                            p_value_row(
+                                run["entries"],
+                                "control_interior_offset",
+                                "control_int",
+                            ),
+                            p_value_row(run["entries"], "tilt", "tilt"),
+                            p_value_row(run["entries"], "cell_count", "cell_count"),
+                        ],
+                    ),
+                    "kvbox",
+                ),
+                ("Writes report.html, plan YAML & shift tables.", "muted"),
+            ],
+        )
+        return to_image(fig)
 
-    for k in range(APPLY_TRANSITION_FRAMES + 1):
-        weight = k / APPLY_TRANSITION_FRAMES
-        fig, plate, text = new_frame("apply")
+    def render_review(phase: int = 0) -> Image.Image:
+        fig, plate, text = new_frame("review", arrow_phase=phase)
+        plate.set_xlim(-0.02, 1.02)
+        plate.set_ylim(0, 1)
+        plate.axis("off")
+        draw_keyval_box(
+            plate,
+            0.98,
+            "correction_plan.yaml",
+            [
+                ("- technical_artifact: ", "control_column_offset"),
+                ("  status: ", "approved"),
+                ("- technical_artifact: ", "control_interior_offset"),
+                ("  status: ", "approved"),
+                ("- technical_artifact: ", "tilt"),
+                ("  identifiability: ", "under_assumption"),
+                ("  acknowledged_assumptions: ", "true"),
+                ("  status: ", "approved"),
+                ("- technical_artifact: ", "cell_count"),
+                ("  status: ", "rejected"),
+            ],
+            fontsize=8.6,
+        )
+        write_panel(
+            text,
+            "Human review gate",
+            [
+                ("Inspect report.html (plate heatmaps, p-values,", ""),
+                ("replicates), then edit correction_plan.yaml:", ""),
+                ("gap", "gap"),
+                ("• Approve desired entries", ""),
+                ("• Acknowledge any under_assumption", ""),
+                ("• not_identifiable entries are blocked", "muted"),
+                ("gap", "gap"),
+                ("Nothing is applied without approval.", "bold"),
+            ],
+        )
+        return to_image(fig)
+
+    def render_apply(weight: float, *, is_final: bool) -> Image.Image:
+        fig, plate, text = new_frame("apply", arrow_phase=0)
         draw_values(
             plate,
-            (1 - weight) * before + weight * after,
-            "after CytoDxRx" if k == APPLY_TRANSITION_FRAMES else "applying shift ...",
+            (1.0 - weight) * before + weight * after,
+            "after CytoDxRx" if is_final else "applying shift ...",
             limit,
         )
         write_panel(
@@ -633,20 +757,37 @@ def draw_frames(run: dict) -> list[tuple[Image.Image, int]]:
                 ),
             ],
         )
-        is_last = k == APPLY_TRANSITION_FRAMES
-        frames.append(
-            (to_image(fig), APPLY_HOLD_MS if is_last else APPLY_TRANSITION_MS)
-        )
-    return frames
+        return to_image(fig)
+
+    # Render each step with its 5-phase dotted-arrow advancer + smooth crossfades.
+    step_sequences = [
+        hold_with_advancer(render_problem, HOLD["problem"]),
+        hold_with_advancer(render_inspect, HOLD["inspect"]),
+        hold_with_advancer(render_discover, HOLD["discover"]),
+        hold_with_advancer(render_review, HOLD["review"]),
+        [
+            (
+                render_apply(
+                    ease_in_out(k / APPLY_TRANSITION_FRAMES),
+                    is_final=(k == APPLY_TRANSITION_FRAMES),
+                ),
+                APPLY_HOLD_MS if k == APPLY_TRANSITION_FRAMES else APPLY_TRANSITION_MS,
+            )
+            for k in range(APPLY_TRANSITION_FRAMES + 1)
+        ],
+    ]
+    frames = stitch_with_crossfades(step_sequences)
+    slides = [seq[0][0] for seq in step_sequences[:-1]] + [step_sequences[-1][-1][0]]
+    return frames, slides
 
 
 def save_gif(frames: list[tuple[Image.Image, int]], path: Path) -> None:
     """Save the frames as a looping GIF that shares one palette."""
-    strip = Image.new(
-        "RGB", (sum(image.width for image, _ in frames), frames[0][0].height)
-    )
+    # Sample keyframes + transition frames to build a compact shared palette.
+    sample = [frames[i][0] for i in range(0, len(frames), max(1, len(frames) // 16))]
+    strip = Image.new("RGB", (sum(image.width for image in sample), sample[0].height))
     x = 0
-    for image, _ in frames:
+    for image in sample:
         strip.paste(image, (x, 0))
         x += image.width
     palette = strip.quantize(colors=128, method=Image.Quantize.MEDIANCUT)
@@ -663,12 +804,21 @@ def save_gif(frames: list[tuple[Image.Image, int]], path: Path) -> None:
     )
 
 
+def save_slides(slides: list[Image.Image], directory: Path) -> None:
+    """Write individual PNG slides for the interactive Sphinx docs carousel."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for k, image in enumerate(slides):
+        image.save(directory / f"slide_{k}.png", optimize=True)
+
+
 def main() -> None:
-    """Run the 384-well example and write docs/_static/overview.gif."""
+    """Run the 384-well example and write the GIF plus interactive carousel slides."""
     with tempfile.TemporaryDirectory() as folder:
         run = run_384_example(Path(folder))
-    save_gif(draw_frames(run), OUTPUT)
-    print(f"wrote {OUTPUT}")
+    frames, slides = draw_frames(run)
+    save_gif(frames, OUTPUT)
+    save_slides(slides, SLIDES_DIR)
+    print(f"wrote {OUTPUT} ({len(frames)} frames) and {len(slides)} slides")
 
 
 if __name__ == "__main__":

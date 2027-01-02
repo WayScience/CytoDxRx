@@ -9,7 +9,11 @@ A well's morphological profile reflects where it sat on the plate and how many c
 CytoDxRx inspects your plate design first, tests for technical artifacts with permutation tests, and proposes corrections **only** for artifacts your design can separate from biology.
 Anything confounded with biology is reported, never silently adjusted.
 
+<!-- overview-gif-start -->
+
 ![CytoDxRx inspects the plate design, discovers artifacts, has a person review each correction, and applies the approved ones](docs/_static/overview.gif)
+
+<!-- overview-gif-end -->
 
 ______________________________________________________________________
 

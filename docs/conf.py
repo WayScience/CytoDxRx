@@ -41,6 +41,8 @@ html_theme = "furo"
 html_title = "CytoDxRx"
 # The logo, for light and dark themes, from the repository's logo folder.
 html_static_path = ["_static", "../logo"]
+html_css_files = ["overview_carousel.css"]
+html_js_files = ["overview_carousel.js"]
 html_theme_options = {
     "light_logo": "with-text-for-light-bg.svg",
     "dark_logo": "with-text-for-dark-bg.svg",
