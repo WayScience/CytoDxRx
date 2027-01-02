@@ -684,7 +684,7 @@ requires-dist = [
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.2.2,<4" },
-    { name = "polars", specifier = ">=1.0" },
+    { name = "polars", specifier = ">=1.35" },
     { name = "pyarrow", specifier = ">=14" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "scipy", specifier = ">=1.11" },

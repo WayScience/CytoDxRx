@@ -14,11 +14,13 @@ so that a provenance file never describes data it was not written with.
 
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import polars as pl
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from cytodxrx import __version__
@@ -139,15 +141,80 @@ def apply_correction_plan(
     return add_correction_table(profiles, combined, canonical), provenance
 
 
+@dataclass(frozen=True)
+class _TempColumns:
+    """Collision-free temporary column names used during Polars shift joins."""
+
+    plate: str
+    well: str
+    shifts: dict[str, str]
+
+
+def _unique_col_name(prefix: str, existing: set[str]) -> str:
+    """Return a column name starting with ``prefix`` absent from ``existing``."""
+    candidate = prefix
+    suffix = 0
+    while candidate in existing:
+        candidate = f"{prefix}_{suffix}"
+        suffix += 1
+    existing.add(candidate)
+    return candidate
+
+
+def _allocate_temp_columns(existing: set[str], features: list[str]) -> _TempColumns:
+    """Allocate collision-free temporary column names for a Polars shift join."""
+    used = set(existing)
+    return _TempColumns(
+        plate=_unique_col_name("__cytodxrx_plate", used),
+        well=_unique_col_name("__cytodxrx_well_raw", used),
+        shifts={f: _unique_col_name(f"__cytodxrx_shift_{f}", used) for f in features},
+    )
+
+
+def _file_identity(path: Path) -> tuple[int, int, int]:
+    """Return (inode, size, mtime_ns) to detect concurrent replacement of ``path``."""
+    stat = path.stat()
+    return (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+
+
+def _output_arrow_schema(
+    input_path: Path, corrected_features: list[str]
+) -> pa.Schema | None:
+    """Return an Arrow schema preserving compatible pandas metadata if present."""
+    in_schema = pq.read_schema(input_path)
+    if not in_schema.metadata:
+        return None
+    corrected_set = set(corrected_features)
+    fields = [
+        pa.field(
+            field.name, pa.float64(), nullable=field.nullable, metadata=field.metadata
+        )
+        if field.name in corrected_set
+        else field
+        for field in in_schema
+    ]
+    new_meta = dict(in_schema.metadata)
+    if b"pandas" in new_meta and corrected_set:
+        pandas_meta = json.loads(new_meta[b"pandas"].decode("utf-8"))
+        for col_meta in pandas_meta.get("columns", []):
+            if col_meta.get("field_name") in corrected_set:
+                col_meta["pandas_type"] = "float64"
+                col_meta["numpy_type"] = "float64"
+                col_meta["metadata"] = None
+        new_meta[b"pandas"] = json.dumps(pandas_meta).encode("utf-8")
+    return pa.schema(fields, metadata=new_meta)
+
+
 def _build_shift_lookup(
     keys_df: pl.DataFrame,
     combined: pd.DataFrame,
     plate_format: PlateFormat,
     batch_features: list[str],
+    tmp: _TempColumns,
 ) -> pl.DataFrame:
     """Validate unique (plate, raw_well) keys and build a Polars shift lookup table."""
-    plates_raw = keys_df["__plate"].to_list()
-    wells_raw = keys_df["__well_raw"].to_list()
+    plates_raw = keys_df[tmp.plate].to_list()
+    wells_raw = keys_df[tmp.well].to_list()
     canonical = plate_format.normalize_all(pd.Series(wells_raw, dtype=object))
 
     indexed = combined.set_index(list(KEY_COLUMNS))
@@ -160,11 +227,11 @@ def _build_shift_lookup(
 
     shift_values = indexed[batch_features].to_numpy(dtype=np.float64)[position]
     data: dict[str, object] = {
-        "__plate": keys_df["__plate"],
-        "__well_raw": keys_df["__well_raw"],
+        tmp.plate: keys_df[tmp.plate],
+        tmp.well: keys_df[tmp.well],
     }
     for j, feature in enumerate(batch_features):
-        data[f"__shift_{feature}"] = shift_values[:, j]
+        data[tmp.shifts[feature]] = shift_values[:, j]
     return pl.DataFrame(data)
 
 
@@ -175,44 +242,37 @@ def _apply_polars_frame(
 ) -> pl.DataFrame:
     """Add ``combined`` shifts to an in-memory Polars DataFrame."""
     plate_col = KEY_COLUMNS[0]
-    schema_names = set(profiles.columns)
-    batch_features = [f for f in feature_columns(combined) if f in schema_names]
-    if not batch_features:
-        # Still validate plate/well coverage even when no feature columns overlap
-        keys_df = profiles.select(
-            [
-                pl.col(plate_col).cast(pl.String).alias("__plate"),
-                pl.col(WELL).alias("__well_raw"),
-            ]
-        ).unique()
-        _build_shift_lookup(keys_df, combined, plate_format, [])
-        return profiles.clone()
+    orig_cols = list(profiles.columns)
+    used_cols = set(orig_cols)
+    batch_features = [f for f in feature_columns(combined) if f in used_cols]
+    tmp = _allocate_temp_columns(used_cols, batch_features)
 
     keys_df = profiles.select(
         [
-            pl.col(plate_col).cast(pl.String).alias("__plate"),
-            pl.col(WELL).alias("__well_raw"),
+            pl.col(plate_col).cast(pl.String).alias(tmp.plate),
+            pl.col(WELL).alias(tmp.well),
         ]
     ).unique()
-    lookup = _build_shift_lookup(keys_df, combined, plate_format, batch_features)
-    orig_cols = list(profiles.columns)
-    joined = (
+    lookup = _build_shift_lookup(keys_df, combined, plate_format, batch_features, tmp)
+    if not batch_features:
+        return profiles.clone()
+
+    return (
         profiles.with_columns(
             [
-                pl.col(plate_col).cast(pl.String).alias("__plate"),
-                pl.col(WELL).alias("__well_raw"),
+                pl.col(plate_col).cast(pl.String).alias(tmp.plate),
+                pl.col(WELL).alias(tmp.well),
             ]
         )
-        .join(lookup, on=["__plate", "__well_raw"], how="left", maintain_order="left")
+        .join(lookup, on=[tmp.plate, tmp.well], how="left", maintain_order="left")
         .with_columns(
             [
-                (pl.col(f).cast(pl.Float64) + pl.col(f"__shift_{f}")).alias(f)
+                (pl.col(f).cast(pl.Float64) + pl.col(tmp.shifts[f])).alias(f)
                 for f in batch_features
             ]
         )
         .select(orig_cols)
     )
-    return joined
 
 
 def apply_correction_plan_to_parquet(
@@ -248,6 +308,9 @@ def apply_correction_plan_to_parquet(
     ------
     ValueError
         If the output is the input file.
+    cytodxrx.exceptions.ExperimentError
+        If the input file changes while the plan is being applied, or if any
+        plate and well is uncovered by the correction table.
     """
     input_path, output_path = Path(input_path), Path(output_path)
     check_output_is_not_input(input_path, output_path)
@@ -258,6 +321,7 @@ def apply_correction_plan_to_parquet(
     combined = _combined_table(plan, plan_path.parent)
     provenance = _provenance(plan, plan_path, plan_sha256)
 
+    initial_identity = _file_identity(input_path)
     num_rows = pq.ParquetFile(input_path).metadata.num_rows
     lf = pl.scan_parquet(input_path)
     orig_cols = list(lf.collect_schema().names())
@@ -266,55 +330,63 @@ def apply_correction_plan_to_parquet(
     partial = staging_path(output_path)
     try:
         if combined is None:
-            lf.sink_parquet(partial, row_group_size=batch_size)
+            out_schema = _output_arrow_schema(input_path, [])
+            lf.sink_parquet(partial, row_group_size=batch_size, arrow_schema=out_schema)
         else:
-            schema_names = set(orig_cols)
+            used_cols = set(orig_cols)
             batch_features = [
-                feature
-                for feature in feature_columns(combined)
-                if feature in schema_names
+                feature for feature in feature_columns(combined) if feature in used_cols
             ]
+            tmp = _allocate_temp_columns(used_cols, batch_features)
             # Validate all unique (plate, raw_well) keys up front using only 2 columns
             keys_df = (
                 lf.select(
                     [
-                        pl.col(plate_col).cast(pl.String).alias("__plate"),
-                        pl.col(WELL).alias("__well_raw"),
+                        pl.col(plate_col).cast(pl.String).alias(tmp.plate),
+                        pl.col(WELL).alias(tmp.well),
                     ]
                 )
                 .unique()
                 .collect()
             )
             lookup = _build_shift_lookup(
-                keys_df, combined, plate_format, batch_features
+                keys_df, combined, plate_format, batch_features, tmp
             )
+            out_schema = _output_arrow_schema(input_path, batch_features)
             if not batch_features:
-                lf.sink_parquet(partial, row_group_size=batch_size)
+                lf.sink_parquet(
+                    partial, row_group_size=batch_size, arrow_schema=out_schema
+                )
             else:
                 (
                     lf.with_columns(
                         [
-                            pl.col(plate_col).cast(pl.String).alias("__plate"),
-                            pl.col(WELL).alias("__well_raw"),
+                            pl.col(plate_col).cast(pl.String).alias(tmp.plate),
+                            pl.col(WELL).alias(tmp.well),
                         ]
                     )
                     .join(
                         lookup.lazy(),
-                        on=["__plate", "__well_raw"],
+                        on=[tmp.plate, tmp.well],
                         how="left",
                         maintain_order="left",
                     )
                     .with_columns(
                         [
-                            (pl.col(f).cast(pl.Float64) + pl.col(f"__shift_{f}")).alias(
+                            (pl.col(f).cast(pl.Float64) + pl.col(tmp.shifts[f])).alias(
                                 f
                             )
                             for f in batch_features
                         ]
                     )
                     .select(orig_cols)
-                    .sink_parquet(partial, row_group_size=batch_size)
+                    .sink_parquet(
+                        partial, row_group_size=batch_size, arrow_schema=out_schema
+                    )
                 )
+        if _file_identity(input_path) != initial_identity:
+            msg = f"input file {input_path} changed while applying the plan"
+            raise ExperimentError(msg)
         move_into_place(partial, output_path)
     finally:
         partial.unlink(missing_ok=True)

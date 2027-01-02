@@ -5,6 +5,8 @@ operations while continuing to accept and return pandas DataFrames at public
 entrypoints for compatibility with the pycytominer ecosystem.
 """
 
+import gzip
+from pathlib import Path
 from typing import TypeAlias, TypeVar
 
 import pandas as pd
@@ -72,3 +74,26 @@ def match_frame_type(result: pl.DataFrame, template: FrameT) -> FrameT:
     if len(converted) == len(template):
         converted.index = template.index
     return converted
+
+
+def strip_blank_csv_lines(path: str | Path) -> bytes:
+    """Read a ``.csv`` or ``.csv.gz`` file as bytes, dropping completely blank lines.
+
+    Lines that contain only whitespace are omitted so Polars matches pandas's
+    ``skip_blank_lines=True`` behavior, while lines with explicit empty fields
+    (such as ``,``) are preserved.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        Path to a plain ``.csv`` or gzip-compressed ``.csv.gz`` file.
+
+    Returns
+    -------
+    bytes
+        File contents with blank lines removed.
+    """
+    file_path = Path(path)
+    opener = gzip.open if file_path.suffix.lower() == ".gz" else Path.open
+    with opener(file_path, "rb") as handle:
+        return b"".join(line for line in handle if line.strip())

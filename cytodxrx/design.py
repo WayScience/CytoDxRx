@@ -15,7 +15,7 @@ import polars as pl
 
 from cytodxrx.exceptions import DesignError, WellNameError
 from cytodxrx.plate import PlateFormat, plate_format, row_label
-from cytodxrx.tables import TableFrame, as_pandas
+from cytodxrx.tables import TableFrame, as_pandas, strip_blank_csv_lines
 
 PLATE = "Metadata_Plate"
 WELL = "Metadata_Well"
@@ -358,9 +358,10 @@ def _read_csv(path: str | Path) -> pd.DataFrame:
     """Read a CSV file via Polars as text, with only blank cells as missing values.
 
     pandas would otherwise read identifiers such as ``NA`` or ``NULL`` as missing.
+    Completely blank lines are skipped to match pandas's ``skip_blank_lines=True``.
     """
     return pl.read_csv(
-        path,
+        strip_blank_csv_lines(path),
         infer_schema_length=0,
         null_values=[""],
     ).to_pandas()
