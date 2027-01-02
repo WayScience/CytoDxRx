@@ -27,6 +27,8 @@ dependencies = [
   "numpy>=1.26",
   # used for well-level profile and platemap tables
   "pandas>=2.2.2,<4",
+  # used for fast table I/O and streaming single-cell parquet apply
+  "polars>=1",
   # used for reading and writing parquet tables
   "pyarrow>=14",
   # used for the correction plan file and the experiment file

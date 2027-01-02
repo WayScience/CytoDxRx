@@ -11,9 +11,11 @@ from enum import StrEnum
 from pathlib import Path
 
 import pandas as pd
+import polars as pl
 
 from cytodxrx.exceptions import DesignError, WellNameError
 from cytodxrx.plate import PlateFormat, plate_format, row_label
+from cytodxrx.tables import TableFrame, as_pandas
 
 PLATE = "Metadata_Plate"
 WELL = "Metadata_Well"
@@ -239,8 +241,8 @@ def _platemap_design(
 
 
 def build_experiment_design(
-    barcodes: pd.DataFrame,
-    platemaps: Mapping[str, pd.DataFrame],
+    barcodes: TableFrame,
+    platemaps: Mapping[str, TableFrame],
     format_spec: "int | tuple[int, int] | PlateFormat",
     barcode_columns: BarcodeColumns,
     columns: PlatemapColumns,
@@ -249,9 +251,9 @@ def build_experiment_design(
 
     Parameters
     ----------
-    barcodes : pandas.DataFrame
+    barcodes : polars.DataFrame or pandas.DataFrame
         The barcode-to-platemap table, one row per plate.
-    platemaps : mapping of str to pandas.DataFrame
+    platemaps : mapping of str to (polars.DataFrame or pandas.DataFrame)
         The platemaps by name, as they are named in ``barcodes``.
     format_spec : int or tuple of int or PlateFormat
         The plate format; see `cytodxrx.plate.plate_format`.
@@ -273,6 +275,10 @@ def build_experiment_design(
         If a plate is listed twice, a platemap is missing, or a platemap
         contradicts itself or has a well outside the plate.
     """
+    barcodes_pd = as_pandas(barcodes)
+    platemaps_pd = {name: as_pandas(table) for name, table in platemaps.items()}
+    barcodes = barcodes_pd
+    platemaps = platemaps_pd
     format_ = plate_format(format_spec)
     _require_columns(
         barcodes, [barcode_columns.plate, barcode_columns.platemap], "the barcode table"
@@ -349,11 +355,15 @@ def render_roles(design: pd.DataFrame, plate: str) -> str:
 
 
 def _read_csv(path: str | Path) -> pd.DataFrame:
-    """Read a CSV file as text, with only blank cells as missing values.
+    """Read a CSV file via Polars as text, with only blank cells as missing values.
 
     pandas would otherwise read identifiers such as ``NA`` or ``NULL`` as missing.
     """
-    return pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
+    return pl.read_csv(
+        path,
+        infer_schema_length=0,
+        null_values=[""],
+    ).to_pandas()
 
 
 def _find_platemap(directory: Path, name: str) -> Path:

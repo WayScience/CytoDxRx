@@ -1,9 +1,10 @@
-"""Reading well-level profiles from parquet or CSV files."""
+"""Reading well-level profiles from parquet or CSV files using Polars."""
 
 from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
+import polars as pl
 
 from cytodxrx.design import PLATE
 from cytodxrx.exceptions import ExperimentError
@@ -16,7 +17,7 @@ def _is_csv(path: Path) -> bool:
 
 
 def read_profiles(paths: Sequence[str | Path]) -> pd.DataFrame:
-    """Read and stack profile files.
+    """Read and stack profile files via Polars.
 
     Parameters
     ----------
@@ -40,20 +41,25 @@ def read_profiles(paths: Sequence[str | Path]) -> pd.DataFrame:
     if not paths:
         msg = "no profile files: set profiles in the experiment file"
         raise ValueError(msg)
-    tables = []
+    tables: list[pl.DataFrame] = []
     for path in map(Path, paths):
         if path.suffix.lower() == ".parquet":
-            tables.append(pd.read_parquet(path))
+            frame = pl.read_parquet(path)
         elif _is_csv(path):
-            tables.append(pd.read_csv(path, dtype={PLATE: str}))
+            frame = pl.read_csv(
+                path,
+                schema_overrides={PLATE: pl.String},
+                infer_schema_length=10_000,
+            )
         else:
             msg = f"{path.name}: profiles must be .parquet or .csv files"
             raise ValueError(msg)
-    profiles = pd.concat(tables, ignore_index=True)
-    if PLATE not in profiles.columns:
-        msg = f"the profiles have no column [{PLATE!r}]"
-        raise ExperimentError(msg)
-    profiles[PLATE] = profiles[PLATE].map(
-        lambda value: value if pd.isna(value) else str(value)
+        if PLATE not in frame.columns:
+            msg = f"the profiles have no column [{PLATE!r}]"
+            raise ExperimentError(msg)
+        frame = frame.with_columns(pl.col(PLATE).cast(pl.String))
+        tables.append(frame)
+    combined = (
+        tables[0] if len(tables) == 1 else pl.concat(tables, how="diagonal_relaxed")
     )
-    return profiles
+    return combined.to_pandas()

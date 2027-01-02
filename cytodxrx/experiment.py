@@ -15,6 +15,7 @@ from cytodxrx.design import (
 )
 from cytodxrx.exceptions import ExperimentError, WellNameError
 from cytodxrx.plate import PlateFormat, plate_format
+from cytodxrx.tables import TableFrame, as_pandas
 
 _METADATA_PREFIX = "Metadata_"
 _MAX_REPORTED = 5
@@ -88,12 +89,12 @@ class Experiment:
             raise ExperimentError(msg)
         return wells
 
-    def check_profiles(self, profiles: pd.DataFrame) -> list[str]:
+    def check_profiles(self, profiles: TableFrame) -> list[str]:
         """Check that well-level profiles belong to this experiment.
 
         Parameters
         ----------
-        profiles : pandas.DataFrame
+        profiles : polars.DataFrame or pandas.DataFrame
             Well-level profiles with ``Metadata_Plate`` and ``Metadata_Well``
             columns, other ``Metadata_`` columns, and numeric feature columns.
 
@@ -110,6 +111,7 @@ class Experiment:
             well of the plate format, a well appears twice on a plate, a plate
             name is missing or not in the design, or a feature is not numeric.
         """
+        profiles = as_pandas(profiles)
         missing = [name for name in (PLATE, WELL) if name not in profiles.columns]
         if missing:
             msg = f"the profiles have no column {missing}"
