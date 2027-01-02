@@ -83,6 +83,7 @@ docs = [
 
 [tool.setuptools]
 packages.find.include = [ "cytodxrx*" ]
+package-data.cytodxrx = [ "py.typed" ]
 
 # set dynamic versioning capabilities for project based on git
 [tool.setuptools_scm]

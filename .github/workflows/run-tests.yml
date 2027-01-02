@@ -86,4 +86,4 @@ jobs:
           uv venv --no-project /tmp/wheel-test
           uv pip install --python /tmp/wheel-test/bin/python dist/*.whl
           /tmp/wheel-test/bin/cytodxrx --version
-          /tmp/wheel-test/bin/python -c "import cytodxrx; print(cytodxrx.__version__)"
+          /tmp/wheel-test/bin/python -I -c "import cytodxrx; print(cytodxrx.__version__)"
