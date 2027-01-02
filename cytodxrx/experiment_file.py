@@ -20,15 +20,20 @@ An experiment file is a small YAML file::
     cell_count_column: null            # optional, a column of the profiles
     cell_count_adjustment: none        # optional: none (default), technical, observed
     biology_columns: [cell_type]       # optional, platemap columns that are biology
+    features: null                     # optional: feature names or globs to include
+    exclude_features: []               # optional: feature names or globs to exclude
 
 Unknown keys are an error, so that a typo cannot silently change a run.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from cytodxrx.config_checks import check_keys, load_yaml
 from cytodxrx.design import BarcodeColumns, PlatemapColumns
+from cytodxrx.exceptions import ExperimentError
 from cytodxrx.plate import PlateFormat, plate_format
 
 FORMAT_VERSION = 1
@@ -47,6 +52,8 @@ _OPTIONAL = {
     "cell_count_column",
     "cell_count_adjustment",
     "biology_columns",
+    "features",
+    "exclude_features",
 }
 CELL_COUNT_ADJUSTMENTS = ("none", "technical", "observed")
 
@@ -87,6 +94,13 @@ class ExperimentFile:
         Platemap columns that hold biology of interest besides the compound, such
         as a cell type; None when the file does not say (inspect then infers them),
         and empty when the analyst states there are none.
+    features : tuple of str or None
+        Feature names or ``fnmatch`` glob patterns to include in discovery and
+        correction; None (default) includes all non-``Metadata_`` feature columns.
+    exclude_features : tuple of str
+        Feature names or ``fnmatch`` glob patterns to exclude from discovery and
+        correction (applied after ``features``); excluded columns pass through
+        unchanged in `apply_correction_plan`.
     """
 
     path: Path
@@ -100,6 +114,8 @@ class ExperimentFile:
     cell_count_column: str | None
     biology_columns: tuple[str, ...] | None = None
     cell_count_adjustment: str = "none"
+    features: tuple[str, ...] | None = None
+    exclude_features: tuple[str, ...] = ()
 
 
 def _profile_paths(spec: object, base: Path) -> tuple[Path, ...]:
@@ -140,6 +156,83 @@ def _cell_count_adjustment(value: object) -> str:
         )
         raise ExperimentFileError(msg)
     return str(value)
+
+
+def _feature_patterns(value: object, name: str) -> tuple[str, ...] | None:
+    """Validate an optional list of feature names or glob patterns."""
+    if value is None:
+        return None
+    if not isinstance(value, list) or not all(
+        isinstance(item, str) and item.strip() for item in value
+    ):
+        msg = f"{name} must be a list of non-empty strings, got {value!r}"
+        raise ExperimentFileError(msg)
+    return tuple(value)
+
+
+def _matches_feature(feature: str, pattern: str) -> bool:
+    """Return whether ``feature`` matches a literal name or ``fnmatch`` glob."""
+    return feature == pattern or fnmatchcase(feature, pattern)
+
+
+def select_features(
+    available: Sequence[str],
+    include: Sequence[str] | None = None,
+    exclude: Sequence[str] = (),
+) -> list[str]:
+    """Filter profile feature names by optional include and exclude glob patterns.
+
+    Parameters
+    ----------
+    available : sequence of str
+        Candidate feature column names, in profile order.
+    include : sequence of str or None, optional
+        Feature names or ``fnmatch`` glob patterns to keep; ``None`` keeps every
+        feature in ``available``. Every pattern in ``include`` must match at
+        least one feature in ``available`` so typos fail fast.
+    exclude : sequence of str, optional
+        Feature names or ``fnmatch`` glob patterns to drop after ``include`` is
+        applied.
+
+    Returns
+    -------
+    list of str
+        The selected feature names, preserving the order of ``available``.
+
+    Raises
+    ------
+    cytodxrx.exceptions.ExperimentError
+        If a pattern in ``include`` matches nothing in ``available`` or if no
+        features remain after filtering.
+    """
+    selected = list(available)
+    if include is not None:
+        unmatched = [
+            pattern
+            for pattern in include
+            if not any(_matches_feature(feature, pattern) for feature in available)
+        ]
+        if unmatched:
+            msg = f"features pattern(s) matched no profile columns: {unmatched}"
+            raise ExperimentError(msg)
+        selected = [
+            feature
+            for feature in selected
+            if any(_matches_feature(feature, pattern) for pattern in include)
+        ]
+    if exclude:
+        selected = [
+            feature
+            for feature in selected
+            if not any(_matches_feature(feature, pattern) for pattern in exclude)
+        ]
+    if not selected:
+        msg = (
+            "no features remain after applying features / exclude_features "
+            "from the experiment file"
+        )
+        raise ExperimentError(msg)
+    return selected
 
 
 def read_experiment_file(path: str | Path) -> ExperimentFile:
@@ -232,5 +325,10 @@ def read_experiment_file(path: str | Path) -> ExperimentFile:
         biology_columns=_biology_columns(contents.get("biology_columns", "unset")),
         cell_count_adjustment=_cell_count_adjustment(
             contents.get("cell_count_adjustment") or "none"
+        ),
+        features=_feature_patterns(contents.get("features"), "features"),
+        exclude_features=(
+            _feature_patterns(contents.get("exclude_features"), "exclude_features")
+            or ()
         ),
     )

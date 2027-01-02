@@ -19,7 +19,11 @@ from cytodxrx.cli import main
 from cytodxrx.correction_registry import CORRECTION_ORDER
 from cytodxrx.discover import discover_corrections
 from cytodxrx.exceptions import ExperimentError
-from cytodxrx.experiment_file import read_experiment_file
+from cytodxrx.experiment_file import (
+    ExperimentFileError,
+    read_experiment_file,
+    select_features,
+)
 from cytodxrx.plan.apply import apply_correction_plan, apply_correction_plan_to_parquet
 from cytodxrx.plan.correction_plan import (
     CorrectionPlanError,
@@ -649,3 +653,100 @@ def test_plan_rejects_bool_version_and_scalar_lists(
     )
     with pytest.raises(CorrectionPlanError, match="must be a list"):
         read_correction_plan(plan_path)
+
+
+def test_select_features_include_and_exclude_globs() -> None:
+    available = [
+        "Cells_AreaShape_Area",
+        "Cells_AreaShape_Center_X",
+        "Cells_Location_Center_X",
+        "Nuclei_Intensity_Mean",
+        "Nuclei_Neighbors_FirstClosestObjectNumber",
+    ]
+    kept = select_features(
+        available,
+        include=["Cells_*", "Nuclei_*"],
+        exclude=["*_Location_*", "*_AreaShape_Center_*", "*ObjectNumber"],
+    )
+    assert kept == ["Cells_AreaShape_Area", "Nuclei_Intensity_Mean"]
+
+    with pytest.raises(ExperimentError, match="matched no profile columns"):
+        select_features(available, include=["DoesNotExist_*"])
+
+    with pytest.raises(ExperimentError, match="no features remain"):
+        select_features(available, exclude=["*"])
+
+    # Non-CellProfiler and literal bracketed feature names (e.g., deep embeddings)
+    embeddings = ["emb[0]", "emb[1]", "qc_score"]
+    assert select_features(embeddings, include=["emb[0]", "qc_score"]) == [
+        "emb[0]",
+        "qc_score",
+    ]
+    assert select_features(embeddings, exclude=["emb[0]"]) == ["emb[1]", "qc_score"]
+
+
+def test_experiment_file_validates_feature_patterns(tmp_path: Path) -> None:
+    experiment = write_simulated_experiment(tmp_path, PlantedArtifacts(), seed=0)
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(
+        experiment.read_text(encoding="utf-8") + "exclude_features: f00\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ExperimentFileError, match="must be a list"):
+        read_experiment_file(bad)
+
+    bad.write_text(
+        experiment.read_text(encoding="utf-8") + 'features: [""]\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ExperimentFileError, match="non-empty strings"):
+        read_experiment_file(bad)
+
+
+def test_discover_and_apply_leave_excluded_features_untouched(tmp_path: Path) -> None:
+    experiment = write_simulated_experiment(
+        tmp_path, PlantedArtifacts(tilt=0.8), seed=2
+    )
+    experiment.write_text(
+        experiment.read_text(encoding="utf-8")
+        + "features: ['f0*', 'f1*']\n"
+        + "exclude_features: ['f00', 'f1*']\n",
+        encoding="utf-8",
+    )
+    exp_file = read_experiment_file(experiment)
+    assert exp_file.features == ("f0*", "f1*")
+    assert exp_file.exclude_features == ("f00", "f1*")
+
+    result = discover_corrections(exp_file, tmp_path / "out")
+    expected_selected = [f"f0{i}" for i in range(1, 10)]
+    assert result.plan.experiment["features"] == len(expected_selected)
+    assert result.plan.decision_rules["features"] == ["f0*", "f1*"]
+    assert result.plan.decision_rules["exclude_features"] == ["f00", "f1*"]
+
+    # Approve proposed entries and apply to both DataFrame and Parquet
+    raw_plan = yaml.safe_load(result.plan_path.read_text(encoding="utf-8"))
+    for entry in raw_plan["entries"]:
+        if entry["status"] == "proposed":
+            entry["status"] = "approved"
+            if entry["identifiability"] == "under_assumption":
+                entry["acknowledged_assumptions"] = True
+    result.plan_path.write_text(
+        yaml.safe_dump(raw_plan, sort_keys=False), encoding="utf-8"
+    )
+
+    profiles = pd.read_parquet(tmp_path / "profiles.parquet")
+    corrected, _ = apply_correction_plan(result.plan_path, profiles)
+    out_parquet = tmp_path / "corrected.parquet"
+    apply_correction_plan_to_parquet(
+        result.plan_path, tmp_path / "profiles.parquet", out_parquet
+    )
+    corrected_pq = pd.read_parquet(out_parquet)
+
+    untouched = ["f00"] + [f"f{i:02d}" for i in range(10, 30)]
+    for col in untouched:
+        assert np.array_equal(corrected[col].to_numpy(), profiles[col].to_numpy())
+        assert np.array_equal(corrected_pq[col].to_numpy(), profiles[col].to_numpy())
+    assert any(
+        not np.allclose(corrected[col].to_numpy(), profiles[col].to_numpy())
+        for col in expected_selected
+    )
