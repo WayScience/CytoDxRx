@@ -676,6 +676,14 @@ def test_select_features_include_and_exclude_globs() -> None:
     with pytest.raises(ExperimentError, match="no features remain"):
         select_features(available, exclude=["*"])
 
+    # Non-CellProfiler and literal bracketed feature names (e.g., deep embeddings)
+    embeddings = ["emb[0]", "emb[1]", "qc_score"]
+    assert select_features(embeddings, include=["emb[0]", "qc_score"]) == [
+        "emb[0]",
+        "qc_score",
+    ]
+    assert select_features(embeddings, exclude=["emb[0]"]) == ["emb[1]", "qc_score"]
+
 
 def test_experiment_file_validates_feature_patterns(tmp_path: Path) -> None:
     experiment = write_simulated_experiment(tmp_path, PlantedArtifacts(), seed=0)

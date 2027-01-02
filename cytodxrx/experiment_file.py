@@ -170,6 +170,11 @@ def _feature_patterns(value: object, name: str) -> tuple[str, ...] | None:
     return tuple(value)
 
 
+def _matches_feature(feature: str, pattern: str) -> bool:
+    """Return whether ``feature`` matches a literal name or ``fnmatch`` glob."""
+    return feature == pattern or fnmatchcase(feature, pattern)
+
+
 def select_features(
     available: Sequence[str],
     include: Sequence[str] | None = None,
@@ -205,7 +210,7 @@ def select_features(
         unmatched = [
             pattern
             for pattern in include
-            if not any(fnmatchcase(feature, pattern) for feature in available)
+            if not any(_matches_feature(feature, pattern) for feature in available)
         ]
         if unmatched:
             msg = f"features pattern(s) matched no profile columns: {unmatched}"
@@ -213,13 +218,13 @@ def select_features(
         selected = [
             feature
             for feature in selected
-            if any(fnmatchcase(feature, pattern) for pattern in include)
+            if any(_matches_feature(feature, pattern) for pattern in include)
         ]
     if exclude:
         selected = [
             feature
             for feature in selected
-            if not any(fnmatchcase(feature, pattern) for pattern in exclude)
+            if not any(_matches_feature(feature, pattern) for pattern in exclude)
         ]
     if not selected:
         msg = (
