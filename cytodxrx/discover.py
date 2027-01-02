@@ -40,7 +40,7 @@ from cytodxrx.correction_registry import CORRECTION_ORDER
 from cytodxrx.correction_table import write_correction_table
 from cytodxrx.decision_rules import N_PERMUTATIONS, SIGNIFICANCE_LEVEL
 from cytodxrx.design import PLATE, PLATEMAP
-from cytodxrx.experiment_file import ExperimentFile
+from cytodxrx.experiment_file import ExperimentFile, select_features
 from cytodxrx.inspect_design import (
     experiment_from_file,
     inspect_experiment,
@@ -258,6 +258,11 @@ def _discover(
     features = experiment.check_profiles(profiles)
     count_column = experiment_file.cell_count_column
     features = [feature for feature in features if feature != count_column]
+    features = select_features(
+        features,
+        include=experiment_file.features,
+        exclude=experiment_file.exclude_features,
+    )
     inspection = inspect_experiment(experiment_file)
     cell_count_adjustment = experiment_file.cell_count_adjustment
     grades = _grades(inspection, cell_count_adjustment)
@@ -350,6 +355,16 @@ def _discover(
             "n_permutations": N_PERMUTATIONS,
             "cell_count_adjustment": cell_count_adjustment,
             "skipped": skipped_notes,
+            **(
+                {"features": list(experiment_file.features)}
+                if experiment_file.features is not None
+                else {}
+            ),
+            **(
+                {"exclude_features": list(experiment_file.exclude_features)}
+                if experiment_file.exclude_features
+                else {}
+            ),
         },
         entries=entries,
         run_id=run_id,

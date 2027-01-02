@@ -132,6 +132,11 @@ platemap_columns:
 profiles: profiles/*.parquet       # single file, list, or glob
 cell_count_column: Metadata_Cell_Count  # optional
 cell_count_adjustment: none        # none (default), technical, or observed
+features: null                     # optional: feature names or glob patterns to include
+exclude_features:                  # optional: feature names or glob patterns to leave untouched
+  - "*_Location_*"
+  - "*_AreaShape_Center_*"
+  - "*ObjectNumber"
 ```
 
 Then run `cytodxrx inspect experiment.yaml`, `cytodxrx discover experiment.yaml`, review `report.html` and `correction_plan.yaml`, and run `cytodxrx apply`.
