@@ -24,7 +24,7 @@ uv run pre-commit run --all-files
 uv run --group docs sphinx-build -W -b html docs docs/_build/html
 
 # rerun the example notebooks after changing the package (the docs show their outputs)
-uv run --group docs jupyter execute --inplace docs/examples/simulated_experiment.ipynb
+uv run --group docs jupyter execute --inplace docs/examples/simulated_96_well.ipynb docs/examples/simulated_384_well.ipynb docs/examples/cpjump1_a549.ipynb docs/examples/pccma_neuroblastoma.ipynb
 # (validation_plates.ipynb also needs CYTODXRX_CARDIAC_DIR and CYTODXRX_CARDIAC_VALIDATION_PROFILES)
 
 # redraw the README animation after changing the package (it shows a real run)
