@@ -25,6 +25,7 @@ from cytodxrx.correction_table import build_correction_table
 from cytodxrx.decision_rules import SIGNIFICANCE_LEVEL
 from cytodxrx.experiment import Experiment
 from cytodxrx.plate_scaling import PlateScale, fit_plate_scale, variant_features
+from cytodxrx.tables import TableFrame, as_pandas
 
 
 def found(evidence: Evidence) -> bool:
@@ -240,7 +241,7 @@ class _PlateScaledUnits:
 
 
 def run_corrections(  # noqa: PLR0913 - five keyword-only options
-    profiles: pd.DataFrame,
+    profiles: TableFrame,
     experiment: Experiment,
     features: list[str],
     technical_artifacts: list[str],
@@ -255,7 +256,7 @@ def run_corrections(  # noqa: PLR0913 - five keyword-only options
 
     Parameters
     ----------
-    profiles : pandas.DataFrame
+    profiles : polars.DataFrame or pandas.DataFrame
         Well-level profiles in original units; see
         `cytodxrx.experiment.Experiment.check_profiles`.
     experiment : cytodxrx.experiment.Experiment
@@ -285,6 +286,7 @@ def run_corrections(  # noqa: PLR0913 - five keyword-only options
     CorrectionRun
         The detection and the fit of every artifact.
     """
+    profiles = as_pandas(profiles)
     apply_when = apply_when or (lambda _name, evidence: found(evidence))
     context = build_correction_context(
         profiles, experiment, features, cell_count_column, kind_by_well
