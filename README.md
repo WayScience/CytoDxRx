@@ -3,49 +3,50 @@
   <img alt="CytoDxRx" height="120" src="logo/with-text-for-light-bg.svg">
 </picture>
 
-Diagnose and correct technical artifacts in plate-based image-based profiles.
+**Diagnose and correct technical plate artifacts in image-based profiles — without silently erasing biology.**
+
+A well's morphological profile reflects where it sat on the plate and how many cells grew in it, not only what perturbation it received.
+CytoDxRx inspects your plate design first, tests for technical artifacts with permutation tests, and proposes corrections **only** for artifacts your design can separate from biology.
+Anything confounded with biology is reported, never silently adjusted.
 
 ![CytoDxRx inspects the plate design, discovers artifacts, has a person review each correction, and applies the approved ones](docs/_static/overview.gif)
 
-A well's profile reflects where it sat on the plate and how many cells grew in it, not only what was in it.
-CytoDxRx tests for these technical artifacts and corrects **only** those your plate design can separate from biology.
-Anything confounded with biology is reported, never silently adjusted.
+______________________________________________________________________
 
-## Where it fits
+## Where it fits in the cytomining pipeline
 
-CytoDxRx runs **after** image analysis, cell quality control, and well aggregation, and **before** normalization and feature selection (for example with [pycytominer](https://github.com/cytomining/pycytominer)):
+CytoDxRx sits inside the [pycytominer](https://github.com/cytomining/pycytominer) profiling workflow — **after** feature extraction, [CytoTable](https://github.com/cytomining/CytoTable) harmonization, [coSMicQC](https://github.com/WayScience/coSMicQC) single-cell QC, and well aggregation, and **before** plate normalization and feature selection.
 
-```text
-images -> features & QC -> well profiles -> [ CytoDxRx ] -> normalize & feature select
-                                                 |
-                                                 +-> also applies to single-cell profiles
-```
+![CytoDxRx in the cytomining pipeline](docs/_static/fig1_cytomining_pipeline.png)
 
-Corrections are fitted on **un-normalized well-level profiles** as one additive shift per well and feature in original units.
-Because every cell in a well receives the same shift, the same approved plan applies to **well-level or single-cell profiles**, and the median of the corrected cells equals the corrected well profile.
-
-## What it checks
-
-CytoDxRx tests and fits four artifacts in a fixed dependency order:
-
-| Artifact                  | What it captures                                            |
-| ------------------------- | ----------------------------------------------------------- |
-| `control_column_offset`   | Differences between control-only columns on a plate         |
-| `control_interior_offset` | Offset between control columns and interior controls        |
-| `cell_count`              | Feature drift with well cell count (opt-in mode required)   |
-| `tilt`                    | Smooth row-plus-column gradient shared across plate layouts |
-
-Each artifact is graded from the platemaps alone as `by_design`, `under_assumption`, or `not_identifiable`.
-Only identifiable artifacts that pass their permutation test are proposed for approval.
+Corrections are fitted on **un-normalized well-level profiles** as one constant additive shift per `(Plate, Well, Feature)` in original units.
+Because every cell in a well receives the same shift, the same approved plan applies identically to **well-level or single-cell Parquet files**, guaranteeing exact median equivariance (`median(x + Δ) = median(x) + Δ`).
 
 ## How it works
 
-Four steps, with a person in the loop:
+Four transparent steps with a human in the loop:
 
-1. **Inspect** — Read only the platemaps to see which artifacts your plate design can separate from biology.
-1. **Discover** — Test the well-level profiles, fit corrections, and write a run folder (`<output-dir>/<run_id>/`) with `report.html`, `correction_plan.yaml`, and parquet correction tables.
-1. **Review** — Read `report.html` and change `status: proposed` to `status: approved` (or `rejected`) in `correction_plan.yaml` (and set `acknowledged_assumptions: true` for any `under_assumption` entry you approve). Nothing is applied until you approve it.
-1. **Apply** — Add the approved shifts to well-level profiles, single-cell profiles, or both, writing a `.provenance.json` record alongside the output.
+![How CytoDxRx works](docs/_static/fig2_cytodxrx_workflow.png)
+
+1. **`cytodxrx inspect`** — Reads only the platemaps to classify each artifact as `by_design`, `under_assumption`, or `not_identifiable` before touching any feature values.
+1. **`cytodxrx discover`** — Runs permutation tests on separable artifacts, fits detected shifts sequentially, and writes `report.html`, `correction_plan.yaml`, and per-well shift tables (`.parquet`).
+1. **Human review gate** — Review `report.html` (plate heatmaps, p-values, replicate correlation), approve desired entries in `correction_plan.yaml`, and explicitly set `acknowledged_assumptions: true` for any `under_assumption` entry. `not_identifiable` entries cannot be approved.
+1. **`cytodxrx apply`** — Verifies plan and table checksums, applies the combined shifts to well-level or single-cell profiles, and writes a `.provenance.json` audit record.
+
+## Statistical corrections
+
+CytoDxRx tests and fits up to four technical artifacts sequentially in internal MAD plate-scaled units, then unscales approved shifts back to original units:
+
+![CytoDxRx sequential statistical correction pipeline](docs/_static/fig3_statistical_corrections.png)
+
+| Step | Artifact                  | What it removes                                                        |
+| ---- | ------------------------- | ---------------------------------------------------------------------- |
+| 1    | `control_column_offset`   | Baseline shifts between control-only columns on the same plate         |
+| 2    | `control_interior_offset` | Offset between outer controls and interior (column or random) controls |
+| 3    | `cell_count` (optional)   | Technical seeding/confluence drift while preserving cytotoxicity       |
+| 4    | `tilt`                    | Smooth 2D row-plus-column spatial gradient shared across plate layouts |
+
+See [docs/statistics.md](docs/statistics.md) for full derivations and citations, or view the [combined 3-panel overview figure (Panels A–C)](docs/_static/fig_overview_panels_abc.png).
 
 ## Install
 
@@ -57,9 +58,9 @@ cd CytoDxRx
 uv sync
 ```
 
-## Quickstart (simulated screen)
+## Quickstart
 
-Simulate an eight-plate 96-well screen (four plate layouts, two replicate plates each, DMSO controls in columns 2 and 11, compounds in columns 3–10, and a planted row-plus-column tilt):
+Simulate an eight-plate 96-well screen (four layouts, two replicate plates each, DMSO controls in columns 2 and 11, compounds in columns 3–10, and a planted row-plus-column tilt):
 
 ```bash
 uv run python -c '
@@ -68,27 +69,22 @@ print(write_simulated_experiment("demo", PlantedArtifacts(tilt=0.5)))
 '
 ```
 
-That writes `demo/experiment.yaml`, `demo/barcode_platemap.csv`, `demo/platemaps/*.csv`, and `demo/profiles.parquet`.
-Now run the four steps from the command line:
+Run the four steps from the CLI:
 
 ```bash
-# 1. Inspect the plate design (reads platemaps only; writes demo/inspection.json)
+# 1. Inspect the plate design (platemaps only)
 uv run cytodxrx inspect demo/experiment.yaml
 
-# 2. Discover artifacts (writes a new run folder demo/out/<run_id>/)
+# 2. Discover artifacts (writes demo/out/<run_id>/)
 uv run cytodxrx discover demo/experiment.yaml --output-dir demo/out
 
-# 3. Review: open demo/out/<run_id>/report.html, then edit correction_plan.yaml
-#    and change "status: proposed" to "status: approved" (or "rejected").
-#    For each under_assumption entry you approve, also set
-#    "acknowledged_assumptions: true" after reviewing its assumptions.
+# 3. Review demo/out/<run_id>/report.html, then edit correction_plan.yaml:
+#    change "status: proposed" -> "status: approved" (and set
+#    "acknowledged_assumptions: true" for any under_assumption entry).
 plan=$(ls demo/out/*/correction_plan.yaml | tail -n 1)
 
-# 4. Apply approved corrections to well-level profiles (writes demo/corrected.parquet
-#    and demo/corrected.parquet.provenance.json)
+# 4. Apply approved shifts to well-level or single-cell profiles
 uv run cytodxrx apply "$plan" demo/profiles.parquet --output demo/corrected.parquet
-
-# Single-cell profiles use the exact same command (streamed in batches for large parquet files)
 uv run cytodxrx apply "$plan" cells.parquet --output cells_corrected.parquet
 ```
 
@@ -101,31 +97,26 @@ from cytodxrx.inspect_design import describe_inspection, inspect_experiment
 from cytodxrx.plan.apply import apply_correction_plan
 from cytodxrx.simulation import PlantedArtifacts, write_simulated_experiment
 
-# Generate a toy screen and load its experiment.yaml
 experiment_path = write_simulated_experiment("demo", PlantedArtifacts(tilt=0.5))
 experiment = read_experiment_file(experiment_path)
 
-# 1. Inspect the plate design
+# 1. Inspect design separability
 print(describe_inspection(inspect_experiment(experiment)))
 
-# 2. Discover artifacts (writes report.html, correction_plan.yaml, and tables)
+# 2. Discover & fit artifacts (writes report.html, correction_plan.yaml, and tables)
 result = discover_corrections(experiment, "demo/out")
 
-# 3. Review result.run_dir / "report.html" and edit result.plan_path
-#    to set status: approved (or rejected). For each under_assumption entry
-#    you approve, also set acknowledged_assumptions: true after reviewing its
-#    assumptions. Calling apply before approving returns unmodified profiles.
+# 3. Review report.html and approve entries in result.plan_path
 
 # 4. Apply approved corrections to well-level or single-cell profiles
 corrected_wells, provenance = apply_correction_plan(result.plan_path, result.profiles)
-
 cells = result.profiles.loc[result.profiles.index.repeat(3)]
 corrected_cells, provenance = apply_correction_plan(result.plan_path, cells)
 ```
 
 ## Run on your own screen
 
-Point a short `experiment.yaml` at your barcode table, platemap CSVs, and un-normalized well-level profiles (`.parquet`, `.csv`, or `.csv.gz` with `Metadata_Plate` and `Metadata_Well`):
+Point an `experiment.yaml` file at your barcode table, platemap CSVs, and un-normalized well-level profiles (`.parquet`, `.csv`, or `.csv.gz` with `Metadata_Plate` and `Metadata_Well`):
 
 ```yaml
 cytodxrx_experiment: 1
