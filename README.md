@@ -15,11 +15,11 @@ ______________________________________________________________________
 
 ## Where it fits in the cytomining pipeline
 
-CytoDxRx sits inside the [pycytominer](https://github.com/cytomining/pycytominer) profiling workflow — **after** feature extraction, [CytoTable](https://github.com/cytomining/CytoTable) harmonization, [coSMicQC](https://github.com/WayScience/coSMicQC) single-cell QC, and well aggregation, and **before** plate normalization and feature selection.
+CytoDxRx sits inside the [pycytominer](https://github.com/cytomining/pycytominer) profiling workflow — **after** feature extraction, [CytoTable](https://github.com/cytomining/CytoTable) harmonization, [coSMicQC](https://github.com/WayScience/coSMicQC) single-cell QC, well aggregation, and multi-plate feature hygiene (`drop_na_columns`, `blocklist`, `frequency_threshold`), and **before** plate normalization and statistical feature selection (`variance_threshold`, `correlation_threshold`).
 
 ![CytoDxRx in the cytomining pipeline](docs/_static/fig1_cytomining_pipeline.png)
 
-Corrections are fitted on **un-normalized well-level profiles** as one constant additive shift per `(Plate, Well, Feature)` in original units.
+CytoDxRx operates across a **multi-plate, multi-layout screen** on **un-normalized well-level profiles**, fitting one constant additive shift per `(Plate, Well, Feature)` in original units.
 Because every cell in a well receives the same shift, the same approved plan applies identically to **well-level or single-cell Parquet files**, guaranteeing exact median equivariance (`median(x + Δ) = median(x) + Δ`).
 
 ## How it works
